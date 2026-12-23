@@ -1,0 +1,17 @@
+node_modules/
+build/
+src/i18n/uncovered.txt
+*.bak.html
+*.bak
+
+# Lični podaci i testovi nikada ne idu u repo
+test/
+tests/
+data/
+export/
+snap*/
+seed*.json
+dbbase*.json
+*.local.*
+.env
+.dev.vars

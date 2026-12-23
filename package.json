@@ -1,0 +1,13 @@
+{
+  "name": "travian-planner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Planer ruta, obuke, slavlja i izgradnje za Travian Legends (neslužbeni alat)",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "check": "node scripts/build.js --check"
+  },
+  "devDependencies": {
+    "acorn": "^8.12.1"
+  }
+}
