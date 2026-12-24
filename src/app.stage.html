@@ -292,15 +292,65 @@ function getV(id){id=pad(parseInt(id,10));if(!S.villages[id]){S.villages[id]=new
 function unitBuilding(n){var u=UBN[String(n).trim().toLowerCase()];if(u)return {inf:'Kasarna',cav:'Štala',siege:'Radionica'}[u.c];return /equites|stable|jahač|konj/i.test(n)?'Štala':'Kasarna';}
 function refTime(t){var m=t.match(/Server time:\s*(\d{1,2}):(\d\d):(\d\d)/i),now=Date.now();if(!m)return now;var d=new Date(now),ms=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),+m[1],+m[2],+m[3]);if(ms-now>6*36e5)ms-=864e5;else if(now-ms>18*36e5)ms+=864e5;return ms;}
 var TCOL=['Kasarna','Štala','Radionica'];
-var impKind='';
-function importText(text,kind,target){
- var t=clean(text),k=kind,out=[],touched={},skip={},ref=refTime(t),iso=new Date(ref).toISOString(),m,allowNew=!ids().length,warns=[];impKind='';
- function tv(id){id=pad(parseInt(id,10));if(S.villages[id])return S.villages[id];if(allowNew)return getV(id);skip[id]=1;return null;}
- function doCrop(){var re=/(\d{1,2})\s*Production of buildings and oases[\s\S]*?Crop balance\s*=\s*(-?[\d,]+)/gi,n=0;
-  while((m=re.exec(t))){var v=getV(m[1]);v.prod[3]=parseInt(m[2].replace(/,/g,''),10);v.asOf=iso;touched[v.id]=1;n++;}
+var impKind='',impKinds=[],impRes=null,impOk=false,pasteMsg='';
+function nn(s){return String(s==null?'':s).replace(/\s+/g,' ').trim();}
+function nk(s){return nn(s).toLowerCase();}
+function numId(s){var m=nn(s).match(/^\[?\s*(\d{1,3})(?![\d,])/);if(!m)return null;var n=parseInt(m[1],10);return n<=99?pad(n):null;}
+/* nazivi sela iz nalepljene stranice: bočna lista (naziv pa koordinate), red pre „Population:“ ili prva kolona tabele.
+   Naziv koji počinje brojem daje taj broj, ostali dobijaju prvi slobodan broj po abecednom redu. */
+function villNames(t,allowNew){
+ var NM={by:{},names:[],pos:{},skipN:{}},V=S.villages,seen={},m,claim={};
+ function add(n,x,y){n=nn(n);if(!n||n.length>40)return;var k=nk(n);if(seen[k]){if(x!=null&&!NM.pos[k])NM.pos[k]={x:x,y:y};return;}seen[k]=1;NM.names.push(n);if(x!=null)NM.pos[k]={x:x,y:y};}
+ var rs=/^([^\n]+?)[ \t]*\n[ \t]*\(\s*(-?\d+)\s*\|\s*(-?\d+)\s*\)/gm;
+ while((m=rs.exec(t)))add(m[1],+m[2],+m[3]);
+ var pm=t.match(/^[ \t]*([^\n]+?)[ \t]*\n[ \t]*Population:/m);if(pm)add(pm[1]);
+ if(NM.names.length<2){
+  t.split(/\n/).forEach(function(line){var tp=line.indexOf('\t');if(tp<1)return;var nm=nn(line.slice(0,tp));
+   if(!nm||nm.length>40||/^(sum|total|ukupno|zbir|\u03a3)(?![a-z])/i.test(nm))return;
+   var tk=nn(line.slice(tp+1)).split(' ');if(tk.length<2)return;
+   if(tk.every(function(x){return /^(?:-?\d[\d,]*|\d{1,4}:\d\d:\d\d|\d{1,3}%|\d+\/\d+|\u2022|-)$/.test(x);}))add(nm);});}
+ Object.keys(V).forEach(function(id){var k=nk(V[id].name);if(k&&!NM.by[k]){NM.by[k]=id;claim[id]=1;}});
+ NM.names.forEach(function(n){var k=nk(n);if(NM.by[k])return;var id=numId(n);if(id){NM.by[k]=id;claim[id]=1;}});
+ var rest=NM.names.filter(function(n){return !NM.by[nk(n)];}).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});}),c=1;
+ rest.forEach(function(n){var id=null;
+  while(c<=99){var cid=pad(c++);if(claim[cid])continue;var ex=V[cid];
+   if(ex){if(hasData(ex)||nn(ex.name)||ex.stock.some(function(x){return x!=null;}))continue;}else if(!allowNew)continue;
+   id=cid;break;}
+  if(id){NM.by[nk(n)]=id;claim[id]=1;}else NM.skipN[nk(n)]=n;});
+ return NM;}
+function skipMsg(sk){if(!sk.length)return '';
+ return ' Preskočeno jer takvo selo ne postoji: '+sk.join(', ')+'.'+(sk.some(function(x){return numId(x)==null;})?' Upiši naziv iz igre u polje „Naziv u igri“ u kartici sela.':'');}
+function importPage(text,kind,target,allowNew){
+ var t=text,k=kind,out=[],touched={},skip={},ref=refTime(t),iso=new Date(ref).toISOString(),m,warns=[],NM=villNames(t,allowNew);impKind='';
+ impRes={ok:false,out:out,skip:[],warns:warns,msg:''};
+ function tv(name,force){var kk=nk(name),id=NM.by[kk];
+  if(!id){if(NM.skipN[kk]){skip[nn(name)]=1;return null;}id=numId(name);}
+  if(!id)return null;
+  var v=S.villages[id];
+  if(!v){if(allowNew||force)v=getV(id);else{skip[nn(name)]=1;return null;}}
+  if(numId(name)==null&&!nn(v.name))v.name=nn(name);
+  return v;}
+ function rowOf(line){
+  var l=line.replace(/\]\([^)]*\)/g,']').replace(/\r/g,''),name,rest,tp=l.indexOf('\t');
+  if(tp>=0){name=nn(l.slice(0,tp));rest=' '+l.slice(tp+1).replace(/\s*\t\s*/g,' ');}
+  else{var s=l.replace(/^\s+/,''),best=null;
+   NM.names.forEach(function(n){var ln=n.length;if(s.length>=ln&&s.slice(0,ln).toLowerCase()===n.toLowerCase()&&/^(\s|$)/.test(s.slice(ln))&&(best===null||ln>best.length))best=n;});
+   if(best===null){var im=s.match(/^\[?\s*(\d{1,3})(?![\d,])\s*\.?\s*\]?(?:[ \t]+[#*])?(?=\s|$)/);if(!im)return null;best=nn(im[0]);}
+   name=best;rest=s.slice(s.toLowerCase().indexOf(best.toLowerCase())+best.length);if(!/^\s/.test(rest))rest=' '+rest;}
+  if(!name)return null;
+  return {name:name,rest:rest};}
+ function rows(fn){t.split(/\n/).forEach(function(line){var r=rowOf(line);if(r)fn(r.name,r.rest,line);});}
+ function doCrop(){var re=/Production of buildings and oases[\s\S]*?Crop balance\s*=\s*(-?[\d,]+)/gi,n=0;
+  while((m=re.exec(t))){var pre=t.slice(Math.max(0,m.index-80),m.index).replace(/\s+$/,''),nmv=null;
+   NM.names.forEach(function(x){var l=x.length;if(pre.length>=l&&pre.slice(pre.length-l).toLowerCase()===x.toLowerCase()&&(pre.length===l||!/[0-9A-Za-z\u00c0-\u024f]/.test(pre.charAt(pre.length-l-1)))&&(nmv===null||l>nmv.length))nmv=x;});
+   if(nmv===null){var dm=pre.match(/(\d{1,3})$/);if(dm)nmv=dm[1];}
+   var v=nmv!==null?tv(nmv,true):(target?tv(target,true):null);if(!v)continue;
+   v.prod[3]=parseInt(m[1].replace(/,/g,''),10);v.asOf=iso;touched[v.id]=1;n++;}
   return n?'bilans žita za '+n+' sela':'';}
- function doCoords(){var rc=/(\d{1,2})\.?\]?(?:\([^)]*\))?\s*\(\s*(-?\d+)\s*\|\s*(-?\d+)\s*\)/g,n=0;
-  while((m=rc.exec(t))){var v=getV(m[1]);v.x=parseInt(m[2],10);v.y=parseInt(m[3],10);touched[v.id]=1;n++;}
+ function doCoords(){var n=0,rc=/^[ \t]*\[?\s*(\d{1,3})\.?\]?(?:\([^)]*\))?\s*\(\s*(-?\d+)\s*\|\s*(-?\d+)\s*\)/gm;
+  NM.names.forEach(function(nm){var p=NM.pos[nk(nm)];if(!p)return;var v=tv(nm,numId(nm)!=null);if(!v)return;v.x=p.x;v.y=p.y;touched[v.id]=1;n++;});
+  var sm=rc.exec(t);
+  while(sm){if(numId(sm[1])&&!NM.by[nk(sm[1])]){var v2=tv(sm[1],true);if(v2){v2.x=parseInt(sm[2],10);v2.y=parseInt(sm[3],10);if(!touched[v2.id])n++;touched[v2.id]=1;}}sm=rc.exec(t);}
   return n?'koordinate za '+n+' sela':'';}
  function doUnit(){
   var ru=/([A-Za-zČĆŽŠĐčćžšđ'.\- ]+?)\s+Level\s+(\d+)\s*\(present\s+(\d+)\)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+):(\d\d):(\d\d)/g,vv=S.villages[pad(parseInt(target,10))],n=0;
@@ -310,11 +360,11 @@ function importText(text,kind,target){
    var uu=UBN[name.toLowerCase()];if(ex){ex.cost=cost;ex.sec=sec;ex.upkeep=+m[8];ex.auto=false;if(!ex.ukey&&uu)ex.ukey=uu.k;}else vv.lines.push({id:uid(),building:unitBuilding(name),unit:name,ukey:uu?uu.k:'',auto:false,cost:cost,upkeep:+m[8],sec:sec,queue:0,queueAt:null,queueEnd:null,hours:12,on:true});n++;touched[vv.id]=1;}
   return n+' jedinica u selu '+vv.id+' (red obuke upiši ili nalepi pregled obuke)';}
  function doTrain(){
-  var rt=/^[ \t]*\[?[ \t]*(\d{1,2})(?![\d,])[ \t]*\.?[ \t]*\]?[ \t]+(\d{1,3}:\d\d:\d\d|\u2022|[-\u2013\u2014])[ \t]+(\d{1,3}:\d\d:\d\d|\u2022|[-\u2013\u2014])[ \t]+(\d{1,3}:\d\d:\d\d|\u2022|[-\u2013\u2014])[ \t]+(\d{1,3}:\d\d:\d\d|\u2022|[-\u2013\u2014])[ \t\r]*$/gm,n=0,qn=0,lost=[];
-  while((m=rt.exec(t))){var v=tv(m[1]);if(!v)continue;n++;touched[v.id]=1;
-   for(var c=0;c<3;c++){var tok=m[2+c],bs=TCOL[c],ls=v.lines.filter(function(l){return l.building===bs;});
+  var TK='(\\d{1,3}:\\d\\d:\\d\\d|\\u2022|[-\\u2013\\u2014])',rx=new RegExp('^\\s*'+TK+'\\s+'+TK+'\\s+'+TK+'\\s+'+TK+'\\s*$'),n=0,qn=0,lost=[];
+  rows(function(name,rest){var mm=rest.match(rx);if(!mm)return;var v=tv(name);if(!v)return;n++;touched[v.id]=1;
+   for(var c=0;c<3;c++){var tok=mm[1+c],bs=TCOL[c],ls=v.lines.filter(function(l){return l.building===bs;});
     if(tok.indexOf(':')>=0){var secs=parseHMS(tok);ls.forEach(function(l){l.queueEnd=new Date(ref+secs*1000).toISOString();l.queueAt=iso;l.queue=l.sec>0?Math.ceil(secs/l.sec):0;});if(!ls.length)lost.push(v.id+' ('+bs+')');qn++;}
-    else if(tok==='\u2022'){ls.forEach(function(l){l.queueEnd=null;l.queueAt=null;l.queue=0;});}}}
+    else if(tok==='\u2022'){ls.forEach(function(l){l.queueEnd=null;l.queueAt=null;l.queue=0;});}}});
   return n?'obuka za '+n+' sela, redova u toku: '+qn+(lost.length?' (nema dodate jedinice za '+lost.join(', ')+')':''):'';}
  function doHeader(){
   var ls=t.split(/\n/),nums=[],seen=false,i;
@@ -322,18 +372,18 @@ function importText(text,kind,target){
   if(nums.length<7)return '';
   var q=nums.slice(-7),cap0=q[0],w=q[1],c=q[2],ir=q[3],cap1=q[4],z=q[5];
   if(!(cap0>0&&cap1>0&&cap0>=Math.max(w,c,ir)&&cap1>=z))return '';
-  var am=t.match(/(?:^|\n)[ \t]*(\d{1,2})\.?[ \t\r]*\n[ \t]*Population:/i),id=am?am[1]:(target||'');
-  if(!id)return 'zalihe iz zaglavlja nisam dodelio nijednom selu (izaberi selo iznad)';
-  var v=tv(id);if(!v)return '';
+  var am=t.match(/^[ \t]*([^\n]+?)[ \t]*\n[ \t]*Population:/m),nm=am?am[1]:'';
+  if(!nm&&!target)return 'zalihe iz zaglavlja nisam dodelio nijednom selu (izaberi selo iznad)';
+  var v=nm?tv(nm):null;if(!v&&target)v=tv(target);if(!v)return '';
   v.stock=[w,c,ir,z];v.cap=[cap0,cap1];v.asOf=iso;v.stockAt=iso;touched[v.id]=1;
   return 'zalihe i kapacitet skladišta za selo '+v.id;}
  function doRows(kk){var cnt=0,mc=0;
   t.split(/\n/).forEach(function(line){
-   var did=(line.match(/newdid=(\d+)/)||[])[1],l2=line.replace(/\]\([^)]*\)/g,']'),im=l2.match(/^\s*\[?\s*(\d{1,2})(?![\d,])\s*\.?\s*\]?/);if(!im)return;
-   var rest=l2.slice(im[0].length),r2=rest.replace(/\d{1,3}:\d\d:\d\d/g,' '),nums=(r2.match(/-?\d[\d,]*/g)||[]).map(function(x){return parseInt(x.replace(/,/g,''),10);});
+   var did=(line.match(/newdid=(\d+)/)||[])[1],rw=rowOf(line);if(!rw)return;
+   var rest=rw.rest,r2=rest.replace(/\d{1,3}:\d\d:\d\d/g,' '),nums=(r2.match(/-?\d[\d,]*/g)||[]).map(function(x){return parseInt(x.replace(/,/g,''),10);});
    if(kk!=='celeb'&&/%/.test(rest))return;
    if(kk==='celeb'){if(!nums.length)return;}else if(nums.length<4)return;
-   var vi=tv(im[1]);if(!vi)return;
+   var vi=tv(rw.name);if(!vi)return;
    if(did)vi.did=parseInt(did,10);
    if(kk==='celeb'){vi.cpDay=nums[0];var tm=rest.match(/(\d{1,3}):(\d\d):(\d\d)/);
     if(tm)vi.celeb.endsAt=new Date(ref+((+tm[1])*3600+(+tm[2])*60+(+tm[3]))*1000).toISOString();else if(/\u2022/.test(rest))vi.celeb.endsAt=iso;cnt++;touched[vi.id]=1;}
@@ -341,13 +391,12 @@ function importText(text,kind,target){
     vi.asOf=iso;cnt++;touched[vi.id]=1;}
   });
   return cnt?(kk==='celeb'?'slavlja':kk==='stock'?'zalihe'+(mc?' i broj trgovaca':''):'proizvodnju')+' za '+cnt+' sela'+(kk==='prod'?' (žito iz ove tabele je pre troškova vojske; neto žito daje stranica Warehouse)':''):'';}
- function rows(fn){t.split(/\n/).forEach(function(line){var l2=line.replace(/\]\([^)]*\)/g,']'),im=l2.match(/^\s*\[?\s*(\d{1,2})(?![\d,])\s*\.?\s*\]?/);if(!im)return;fn(im[1],l2.slice(im[0].length));});}
  function doCap(){var n=0;
-  rows(function(id,rest){var a=(rest.match(/\d[\d,]*/g)||[]).map(function(x){return parseInt(x.replace(/,/g,''),10);});
-   if(a.length!==2||a[0]<100||a[1]<100)return;var v=tv(id);if(!v)return;v.cap=[a[0],a[1]];touched[v.id]=1;n++;});
+  rows(function(name,rest){var a=(rest.match(/\d[\d,]*/g)||[]).map(function(x){return parseInt(x.replace(/,/g,''),10);});
+   if(a.length!==2||a[0]<100||a[1]<100)return;var v=tv(name);if(!v)return;v.cap=[a[0],a[1]];touched[v.id]=1;n++;});
   return n?'kapacitet skladišta i silosa za '+n+' sela':'';}
  function doWh(){var n=0,noCap=[],bad=[],TK=/-\s*\d{1,4}:\d\d:\d\d|\d{1,4}:\d\d:\d\d|\d{1,3}\s*%/g;
-  rows(function(id,rest){var tk=rest.match(TK);if(!tk)return;var v=tv(id);if(!v)return;
+  rows(function(name,rest){var tk=rest.match(TK);if(!tk)return;var v=tv(name);if(!v)return;
    if(tk.length<6){bad.push(v.id);return;}
    var pc=parseInt(tk[4],10),neg=/^-/.test(tk[5]),hm=tk[5].match(/(\d+):(\d\d):(\d\d)/),h=(+hm[1])+(+hm[2])/60+(+hm[3])/3600,cap=v.cap&&v.cap[1];
    if(!(cap>0)){noCap.push(v.id);return;}
@@ -379,16 +428,32 @@ function importText(text,kind,target){
  if(k){impKind={stock:'ov_stock',prod:'ov_prod',celeb:'ov_cp',train:'ov_train'}[k]||k;}
 
  if(k==='crop')r=doCrop();else if(k==='coords')r=doCoords();else if(k==='train')r=doTrain();else if(k==='header')r=doHeader();
- else if(k==='unit'){if(!target)return 'Izaberi selo za koje lepiš jedinice.';r=doUnit();}
+ else if(k==='unit'){if(!target){impRes.msg='Izaberi selo za koje lepiš jedinice.';return impRes.msg;}r=doUnit();}
  else if(k==='celeb'||k==='prod'||k==='stock')r=doRows(k);
  else if(k==='ov_stock')r=doRows('stock');else if(k==='ov_prod')r=doRows('prod');else if(k==='ov_cp')r=doRows('celeb');
  else if(k==='ov_wh')r=doWh();else if(k==='ov_cap')r=doCap();else if(k==='ov_train')r=doTrain();
  if(r)out.push(r);
  Object.keys(touched).forEach(function(id){save('v',id);});
- var sk=Object.keys(skip).sort(),sks=sk.length?' Preskočeno jer takvo selo ne postoji: '+sk.join(', ')+'.':'';
+ var sk=Object.keys(skip).sort(),sks=skipMsg(sk);
  var wr=warns.length?' Pažnja: '+warns.join('; ')+'.':'';
- if(!out.length)return (warns.length?'Ništa nije uneto.':'Nisam prepoznao ništa u nalepljenom tekstu.')+sks+wr;
- markAll();return 'Uneto: '+out.join('; ')+'.'+sks+wr;
+ impRes.skip=sk;impRes.ok=out.length>0;
+ if(!out.length){impRes.msg=(warns.length?'Ništa nije uneto.':'Nisam prepoznao ništa u nalepljenom tekstu.')+sks+wr;return impRes.msg;}
+ markAll();impRes.msg='Uneto: '+out.join('; ')+'.'+sks+wr;return impRes.msg;
+}
+/* cela nalepljena količina može imati više stranica igre (svaka počinje redom „Privacy settings“): svaka se uvozi posebno */
+function importText(text,kind,target){
+ var t0=clean(text),parts=t0.split(/(?:^|\n)[ \t]*Privacy settings[ \t]*(?=\n|$)/),pg=parts.filter(function(p,i){return i>0&&/\S/.test(p);});
+ var allowNew=!ids().some(function(id){return hasData(S.villages[id]);});
+ impKinds=[];impOk=false;
+ if(pg.length<2){var one=importPage(t0,kind,target,allowNew);if(impKind)impKinds.push(impKind);impOk=!!impRes.ok;return one;}
+ var outs=[],skipA={},warnA=[],any=false,first='';
+ pg.forEach(function(p,i){var msg=importPage(p,kind,target,allowNew),r=impRes;if(i===0)first=msg;if(impKind&&impKinds.indexOf(impKind)<0)impKinds.push(impKind);
+  if(r.out.length){any=true;r.out.forEach(function(o){outs.push(o);});}
+  r.skip.forEach(function(s){skipA[s]=1;});r.warns.forEach(function(w){if(warnA.indexOf(w)<0)warnA.push(w);});});
+ if(!any)return first;
+ impOk=true;
+ var sk=Object.keys(skipA).sort(),sks=skipMsg(sk),wr=warnA.length?' Pažnja: '+warnA.join('; ')+'.':'';
+ return 'Uneto: '+outs.join('; ')+'.'+sks+wr;
 }
 
 /* ---------- proračun: trajanja, ciljevi, stope ---------- */
@@ -825,7 +890,7 @@ function bkImport(compact){
 function emptyState(){var st=S.settings;
  return '<div class="card empty welcome"><h3>Dobrodošao u planer</h3><p class="mut">Planer računa rute trgovaca, obuku, slavlja i izgradnju za tvoja sela. Podaci se čuvaju samo u ovom pregledaču. Do prvog plana vode tri koraka.</p>'+
  '<ol class="wsteps"><li><b>Podesi igru</b><div class="fgrid"><label>Adresa sveta'+inp('s|_|server',st.server,'text','ts1.x1.europe.travian.com')+'</label><label>Narod u igri'+sel('s|_|tribe',TRIBES(),tribe())+'</label><label>Brzina sveta (x)'+inp('s|_|speed',st.speed==null?1:st.speed)+'</label></div></li>'+
- '<li><b>Imenuj sela brojevima</b><p class="hint" style="margin:0">Planer prepoznaje selo po broju na početku imena: 01, 02, 03 i tako dalje. Preimenuj sela u igri pre uvoza.</p></li>'+
+ '<li><b>Nazivi sela</b><p class="hint" style="margin:0">Planer prepoznaje selo po nazivu iz igre. Naziv koji počinje brojem (01, 02, 003) daje selu taj broj, a ostali nazivi (na primer AA, BB ili Glavno) dobijaju brojeve po abecednom redu. Ništa ne moraš da menjaš u igri.</p></li>'+
  '<li><b>Uvezi stanje</b><div class="row"><button class="pri" data-act="wstart">Nalepi iz igre</button></div>'+
  '<p class="hint">Ili napravi prazna sela pa ih popuni ručno.</p><div class="row"><label style="width:140px">Broj sela<input id="nvc" inputmode="numeric" value="1"></label><button class="sm" data-act="makeN">Napravi prazna sela</button></div>'+
  '<p class="hint">Ili vrati podatke iz rezervne kopije.</p>'+bkImport(true)+'</li></ol></div>';}
@@ -1015,7 +1080,7 @@ function chk(k,val,txt){return '<label class="chk"><input type="checkbox" data-k
 function hint(key){return '<span class="hint" data-h="'+key+'"></span>';}
 function villageForm(v){var k=function(p){return 'v|'+v.id+'|'+p;},nm=function(a){return a;};
  var h='<details class="vf" data-id="'+v.id+'"'+(openIds[v.id]?' open':'')+'><summary>Selo '+v.id+(v.name?' '+esc(v.name):'')+'<small>('+String(v.x).replace('-','−')+'|'+v.y+') · '+esc(stateRead(v))+'</small></summary>';
- h+='<div class="fgrid"><label>Naziv'+inp(k('name'),v.name,'text')+'</label><label>Grupa'+inp(k('group'),v.group,'text')+'</label><label>X'+inp(k('x'),v.x)+'</label><label>Y'+inp(k('y'),v.y)+'</label><label>ID sela (newdid)'+inp(k('did'),v.did)+'</label>'+
+ h+='<div class="fgrid"><label>Naziv u igri'+inp(k('name'),v.name,'text')+'</label><label>Grupa'+inp(k('group'),v.group,'text')+'</label><label>X'+inp(k('x'),v.x)+'</label><label>Y'+inp(k('y'),v.y)+'</label><label>ID sela (newdid)'+inp(k('did'),v.did)+'</label>'+
   '<label>Učešće u rutama'+sel(k('part'),PARTSL(),v.part)+'</label><label>Daje % viška'+inp(k('give'),v.give)+'</label><label>KP dnevno (selo)'+inp(k('cpDay'),v.cpDay)+'</label></div>';
  h+='<div class="fgrid">'+chk(k('auto'),v.auto,'Uključi automatski kad se razvije')+chk(k('npc'),v.npc,'NPC u ovom selu')+'</div>';
  h+='<h5>Resursi</h5><div class="f4"><span></span>'+RN.map(function(n){return '<span class="hh">'+n+'</span>';}).join('')+'<b>Zalihe</b>'+[0,1,2,3].map(function(r){return inp(k('stock.'+r),v.stock[r]);}).join('')+'<b>Proizv. /h</b>'+[0,1,2,3].map(function(r){return inp(k('prod.'+r),v.prod[r]);}).join('')+
@@ -1069,7 +1134,7 @@ function updPanel(){var nx=updFirst(),h='<div class="card upd" id="updp"><div cl
  h+='</ol><h4 style="margin:14px 0 4px">Ciljevi (gradnja)</h4>'+updGoals();
  return h+'</div>';}
 function updBar(){return '<div class="row" style="margin:8px 0"><button class="pri" data-act="uopen">Ažuriraj postojeće stanje</button></div>'+(upd.open?updPanel():'');}
-function vStanje(){var h='<h2>Stanje sela</h2>'+updBar()+'<div class="card paste"><b>Nalepi iz igre (ručno)</b><p class="hint">Kopiraj stranicu ili tabelu iz igre i nalepi ovde. Cela stranica „Pregled sela, Obuka“ daje redove obuke, zaglavlje sa resursima daje zalihe i skladišta sela koje je otvoreno, a spisak grupa daje koordinate. Bilans žita, slavlja i jedinice prepoznajem sam. Tabele iz pregleda sela (zalihe i trgovci, kapacitet, skladište, proizvodnja, slavlja, obuka) prepoznajem sam, a kad nešto ne prepoznam, izaberi vrstu ručno.</p><div class="row"><label style="width:210px">Vrsta<select id="pk"><option value="auto">Prepoznaj sam (cela stranica ili tabela)</option><option value="prod">Proizvodnja (drvo, glina, gvožđe)</option><option value="stock">Zalihe</option><option value="crop">Bilans žita</option><option value="celeb">Slavlja</option><option value="coords">Koordinate sela</option><option value="train">Pregled obuke (tabela)</option><option value="ov_wh">Skladište: ispunjenost i trajanje (neto žito)</option><option value="ov_cap">Kapacitet skladišta i silosa</option><option value="header">Zalihe iz zaglavlja (jedno selo)</option><option value="unit">Jedinice za selo</option></select></label><label style="width:120px">Selo (za jedinice i zaglavlje)<select id="pt"><option value="">-</option>'+ids().map(function(i){return '<option>'+i+'</option>';}).join('')+'</select></label></div><textarea id="ptx" placeholder="Nalepi ovde"></textarea><div class="row"><button class="pri" data-act="paste">Uvezi</button><span id="pres" class="hint" aria-live="polite"></span></div></div>';
+function vStanje(){var h='<h2>Stanje sela</h2>'+updBar()+'<div class="card paste"><b>Nalepi iz igre (ručno)</b><p class="hint">Kopiraj stranicu ili tabelu iz igre i nalepi ovde. Cela stranica „Pregled sela, Obuka“ daje redove obuke, zaglavlje sa resursima daje zalihe i skladišta sela koje je otvoreno, a spisak grupa daje koordinate. Bilans žita, slavlja i jedinice prepoznajem sam. Tabele iz pregleda sela (zalihe i trgovci, kapacitet, skladište, proizvodnja, slavlja, obuka) prepoznajem sam, a kad nešto ne prepoznam, izaberi vrstu ručno.</p><div class="row"><label style="width:210px">Vrsta<select id="pk"><option value="auto">Prepoznaj sam (cela stranica ili tabela)</option><option value="prod">Proizvodnja (drvo, glina, gvožđe)</option><option value="stock">Zalihe</option><option value="crop">Bilans žita</option><option value="celeb">Slavlja</option><option value="coords">Koordinate sela</option><option value="train">Pregled obuke (tabela)</option><option value="ov_wh">Skladište: ispunjenost i trajanje (neto žito)</option><option value="ov_cap">Kapacitet skladišta i silosa</option><option value="header">Zalihe iz zaglavlja (jedno selo)</option><option value="unit">Jedinice za selo</option></select></label><label style="width:120px">Selo (za jedinice i zaglavlje)<select id="pt"><option value="">-</option>'+ids().map(function(i){return '<option>'+i+'</option>';}).join('')+'</select></label></div><textarea id="ptx" placeholder="Nalepi ovde"></textarea><div class="row"><button class="pri" data-act="paste">Uvezi</button><span id="pres" class="hint" aria-live="polite">'+esc(pasteMsg)+'</span></div></div>';
  if(!ids().length)return h+emptyState();
  h+='<div class="row" style="margin-top:10px"><button class="sm" data-act="openall">Otvori sva</button><button class="sm" data-act="closeall">Zatvori sva</button></div>';
  h+='<div class="row" style="margin-top:8px"><label style="width:150px">Novo selo (broj)<input id="nv" inputmode="numeric" placeholder="13"></label><button class="sm" data-act="vadd">Dodaj selo</button></div>';
@@ -1245,7 +1310,7 @@ document.addEventListener('click',guard(function(e){var b=e.target.closest('[dat
  if(a==='bkapply'){if(bkp.obj&&usingLS)backupApply(bkp.obj);return;}
  if(a==='bkno'){bkp.obj=null;bkp.ok=false;bkp.msg='';show(view,true);return;}
  if(a==='make12'){for(var i=1;i<=12;i++){var vid=pad(i);if(!S.villages[vid]){S.villages[vid]=newV(vid);save('v',vid);}}markAll();show(view,true);return;}
- if(a==='paste'){var msg=importText($('#ptx').value,$('#pk').value,$('#pt').value);$('#ptx').value='';show('stanje',true);var pr=$('#pres');if(pr)pr.textContent=msg;return;}
+ if(a==='paste'){pasteMsg=importText($('#ptx').value,$('#pk').value,$('#pt').value);$('#ptx').value='';show('stanje',true);return;}
  if(a==='openall'||a==='closeall'){$$('details.vf').forEach(function(d){d.open=a==='openall';if(d.open)openIds[d.dataset.id]=1;else delete openIds[d.dataset.id];});return;}
  if(a==='asof'){S.villages[id].asOf=new Date().toISOString();S.villages[id].stockAt=S.villages[id].asOf;save('v',id);mark();var di=$('[data-k="v|'+id+'|asOf"]');if(di)di.value=localIn(Date.now());return;}
  if(a==='ladd'){S.villages[id].lines.push({id:uid(),building:'Kasarna',unit:'',ukey:'',auto:false,cost:[0,0,0,0],upkeep:0,sec:0,queue:0,queueAt:null,queueEnd:null,hours:12,on:true});openIds[id]=1;save('v',id);mark();show('stanje',true);return;}
@@ -1259,9 +1324,9 @@ document.addEventListener('click',guard(function(e){var b=e.target.closest('[dat
  if(a==='uopen'){upd.open=!upd.open;show('stanje',true);if(upd.open){var up=$('#updp');if(up)up.scrollIntoView();}return;}
  if(a==='uimp'){var ut=$('#ux-tx'),tx=ut?ut.value:'';
   if(!tx.trim()){upd.last={ok:false,t:'Nalepi stranicu iz igre pa pritisni Uvezi.'};show('stanje',true);return;}
-  var um=importText(tx,'auto',''),uok=/^Uneto:/.test(um),pn=UST.filter(function(x){return x.k===impKind;})[0];
-  upd.last={ok:uok,t:(uok&&pn?'Prepoznato: '+pn.t+'. ':'')+um};
-  if(uok&&pn){S.settings.upd=S.settings.upd||{};S.settings.upd[pn.k]=new Date().toISOString();save('s');}
+  var um=importText(tx,'auto',''),uok=impOk,pns=UST.filter(function(x){return impKinds.indexOf(x.k)>=0;});
+  upd.last={ok:uok,t:(uok&&pns.length?'Prepoznato: '+pns.map(function(x){return _t(x.t);}).join(', ')+'. ':'')+um};
+  if(uok&&pns.length){S.settings.upd=S.settings.upd||{};pns.forEach(function(pn){S.settings.upd[pn.k]=new Date().toISOString();});save('s');}
   show('stanje',true);return;}
  if(a==='gstep'){var gg=S.goals.filter(function(x){return x.id===id;})[0];if(!gg)return;gg.dn=gDn(gg)+(parseInt(b.dataset.n,10)||1);gfin(gg);save('g');mark();show(view,true);return;}
  if(a==='tdone'||a==='tskip'){tset(b.dataset.key,a==='tdone'?'d':'i');show(view,true);return;}

@@ -9,6 +9,7 @@ Redosled je predlog. Stavke se premeštaju po dogovoru sa vlasnikom projekta.
 - Javni sajt (Cloudflare) sa automatskim objavljivanjem iz grane `main`.
 - Dobrodošlica pri prvom otvaranju, izvoz i uvoz rezervne kopije (samo u samostalnoj verziji).
 - Srpski nazivi zgrada usklađeni sa srpskim izvorima igre (silos, sklonište, dvorac heroja, borilačka arena, opština).
+- Uvoz prepoznaje sela po nazivu iz igre (AA, HH #, 000 i slično), nalepi se i više stranica odjednom.
 
 ## Sledeće
 
@@ -26,7 +27,7 @@ Cilj: da se zlato troši samo kad se time zaista dobija, a najmanje moguće. Naj
 
 ### 2. Prvo pokretanje i uvoz
 
-- Prepoznavanje sela po imenu, koordinatama ili identifikatoru sela iz igre, a ne samo po broju na početku imena.
+- Prepoznavanje sela po nazivu je gotovo (broj na početku naziva daje broj sela, ostali nazivi dobijaju brojeve po abecednom redu). Ostaje prepoznavanje po koordinatama ili identifikatoru sela iz igre, za slučaj da se naziv promeni.
 - Vodič kroz uvoz stranice po stranicu sa potvrdom šta je prepoznato.
 - Primeri podataka za isprobavanje bez unosa sopstvenih.
 
