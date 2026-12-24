@@ -14,6 +14,7 @@ Radi kao jedna HTML stranica. Podaci se čuvaju samo u pregledaču korisnika (lo
 | `src/i18n/apply.js` | Ugrađuje rečnik u izvor i pravi `build/app.html` |
 | `scripts/build.js` | Pokreće `apply.js`, proverava sintaksu i piše `public/index.html` |
 | `public/index.html` | Gotov javni sajt. Ovo se objavljuje. |
+| `docs/ROADMAP.md` | Plan dorade (optimizacija zlata, uvoz, nazivi, izgradnja) |
 | `wrangler.jsonc` | Cloudflare: objavljuje sadržaj foldera `public/` kao statički sajt |
 
 ## Rad

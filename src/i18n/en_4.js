@@ -18,7 +18,7 @@ module.exports=[
 [`<div class="fgrid"><label>Gledam unapred (h)<select data-k="s|_|stockHours" data-t="num">`,`<div class="fgrid"><label>Look ahead (h)<select data-k="s|_|stockHours" data-t="num">`],
 [`</select></label><label>Zaliha koja ostaje u selu (po resursu)`,`</select></label><label>Stock that stays in the village (per resource)`],
 [`</label></div><p class="hint">Sela koja nemaju unete sve četiri zalihe se preskaču. Zalihe se od trenutka očitavanja računaju unapred sa proizvodnjom.</p></div>`,`</label></div><p class="hint">Villages that do not have all four stocks entered are skipped. Stocks are projected forward from the moment they were read, using production.</p></div>`],
-[`<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Slavlja</h3><div class="fgrid"><label>Faktor skraćenja po nivou Town Hall-a`,`<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Celebrations</h3><div class="fgrid"><label>Shortening factor per Town Hall level`],
+[`<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Slavlja</h3><div class="fgrid"><label>Faktor skraćenja po nivou opštine`,`<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Celebrations</h3><div class="fgrid"><label>Shortening factor per Town Hall level`],
 [`</label><label>Osnovno trajanje malog (h)`,`</label><label>Base duration of small (h)`],
 [`</label><label>Osnovno trajanje velikog (h)`,`</label><label>Base duration of large (h)`],
 [`<b>Malo</b>`,`<b>Small</b>`],
