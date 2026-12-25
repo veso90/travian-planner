@@ -10,20 +10,26 @@ Redosled je predlog. Stavke se premeštaju po dogovoru sa vlasnikom projekta.
 - Dobrodošlica pri prvom otvaranju, izvoz i uvoz rezervne kopije (samo u samostalnoj verziji).
 - Srpski nazivi zgrada usklađeni sa srpskim izvorima igre (silos, sklonište, dvorac heroja, borilačka arena, opština).
 - Uvoz prepoznaje sela po nazivu iz igre (AA, HH #, 000 i slično), nalepi se i više stranica odjednom.
+- Optimizacija zlata: kada se skladišta pune, kada raditi NPC razmenu i koliko zlata košta (režim fokusa).
 
 ## Sledeće
 
-### 1. Optimizacija zlata
+### 1. Optimizacija zlata (prva verzija gotova, ostaje dorada)
 
-Cilj: da se zlato troši samo kad se time zaista dobija, a najmanje moguće. Najviše vredi u režimu fokusa.
+Gotovo u prvoj verziji:
 
-- **Kada se skladišta i silosi pune.** Za svako selo i svaku sirovinu izračunati vreme do punog kapaciteta (zalihe, proizvodnja, stalne rute, potrošnja). Prikazati u Pregledu i Satnici kao upozorenje: „Silos 02 je pun za 3 h 20 min, višak se gubi“.
-- **Kada raditi NPC razmenu.** NPC razmena je plaćena po upotrebi i menja odnos sirovina unutar jednog sela, pa je cilj da se napravi što manje razmena. Pravilo: razmena ima smisla u trenutku kada zbir zaliha u selu prvi put pokrije ceo trošak cilja, jer tada jedna razmena zamenjuje čekanje na najsporiju sirovinu. Računati vreme kada je to ispunjeno, uz ograničenje kapaciteta skladišta i silosa.
-- **Režim fokusa.** Uz postojeću procenu „do završetka“ prikazati tri varijante: bez zlata, sa jednom NPC razmenom i sa više razmena. Za svaku: za koliko vremena je cilj gotov, koliko zlata košta, koliko sati se dobija po jedinici zlata. Preporučiti najjeftiniju koja ispunjava rok.
-- **Izbegavanje gubitka.** Ako se sirovina preliva (skladište puno), predložiti da se višak potroši pre prelivanja: ruta u drugo selo, obuka, ili NPC razmena u korist sirovine koja nedostaje. Gubitak zbog prelivanja uračunati kao trošak.
-- **Podešavanje.** Polje „vrednost jednog sata“ (u zlatu) da bi planer sam birao između čekanja i trošenja. Podrazumevano 0 (nikad ne preporučuje trošenje).
-- **Ograničenja koja treba proveriti u igri pre implementacije:** cena i uslovi NPC razmene u vašoj verziji sveta, da li se računa po razmeni ili po količini, dostupnost unutar zgrada, i pravila za žito.
-- **Test podaci:** koristiti stvarne brojke iz igre (zalihe, kapaciteti, proizvodnja) u više scenarija, uključujući slučaj gde je gvožđe usko grlo.
+- Cena jedne NPC razmene je podešavanje (podrazumevano 3 zlata, po razmeni, ne po količini) i najmanja ušteda koja opravdava razmenu (podrazumevano 2 sata).
+- Režim fokusa: tabela „Bez zlata“ prema „NPC razmena kad se isplati“ (kada je cilj gotov, koliko zlata, koliko sati se štedi, sati po zlatu) i spisak razmena sa vremenom, količinama i nivoom koji se plaća odmah posle razmene. Račun ide nivo po nivo, u vreme tvojih prijava i uz Plus red, pa se poklapa sa procenom „Sa gradnjom po nivoima“.
+- Razmene u istom trenutku se spajaju u jednu (jedna cena), ako posle spajanja ne prelaze kapacitet skladišta.
+- Kada se skladišta i silosi pune: Pregled (red „Puno za“) i upozorenja (puno za manje od 12 h, ili već puno uz procenu gubitka po satu).
+- Provere: nasumični test od 4000 slučajeva (razmena nikad ne usporava, plaćanje je uvek moguće u trenutku plaćanja, vremena su na prijavama).
+
+Ostaje:
+
+- **Izbegavanje gubitka van fokusa.** Ako se sirovina preliva, predložiti da se višak potroši pre prelivanja (ruta u drugo selo, obuka ili NPC razmena). Sada se prikazuje samo vreme punjenja.
+- **Vrednost jednog sata** (u zlatu) da planer sam bira između čekanja i trošenja. Sada odluku određuje prag „najmanja ušteda“.
+- **Provera u igri:** da li NPC razmena na vašem serveru ima dodatna ograničenja (zgrada, žito, dnevni limit). Planer pretpostavlja da je razmena dostupna u selu cilja i da žito sme da se troši samo iznad rezerve iz Podešavanja.
+- **Test podaci:** isprobati na živim zalihama u više scenarija, uključujući slučaj gde je gvožđe usko grlo.
 
 ### 2. Prvo pokretanje i uvoz
 

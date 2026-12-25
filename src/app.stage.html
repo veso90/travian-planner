@@ -198,7 +198,7 @@ var BEN={"Heros Mansion":"Hero's Mansion","Horse Drinking Through":"Horse Drinki
 var BSR={"Academy":"Akademija","Bakery":"Pekara","Barracks":"Kasarna","Brickyard":"Ciglana","City Wall":"Gradski zid","Clay Pit":"Glinokop","Cranny":"Sklonište","Cropland":"Njiva","Embassy":"Ambasada","Grain Mill":"Mlin","Great Barracks":"Velika kasarna","Great Granary":"Veliki silos","Great Stable":"Velika štala","Great Warehouse":"Veliko skladište","Granary":"Silos","Heros Mansion":"Dvorac heroja","Horse Drinking Through":"Pojilo","Hospital":"Bolnica","Iron Foundry":"Livnica","Iron Mine":"Rudnik gvožđa","Main Building":"Glavna zgrada","Marketplace":"Pijaca","Palace":"Palata","Rally Point":"Mesto okupljanja","Residence":"Rezidencija","Sawmill":"Pilana","Smithy":"Kovačnica","Stable":"Štala","Stonemasons Lodge":"Kamenorezac","Tournament Square":"Borilačka arena","Town Hall":"Opština","Trade Office":"Trgovačka kancelarija","Treasury":"Riznica","Warehouse":"Skladište","Woodcutter":"Šumar","Workshop":"Radionica","Brewery":"Pivara","Command Center":"Komandni centar","Earth Wall":"Zemljani bedem","Makeshift Wall":"Improvizovani zid","Palisade":"Palisada","Stone Wall":"Kameni zid","Trapper":"Zamkar","Waterworks":"Vodovod"};
 var BARR=[210,140,260,120];
 var DEF={plus:false,plusUntil:'',checkins:['07:00','13:00','19:00'],horizon:3,merchSpeed:16,routeEvery:1,minLoad:100,autoThreshold:5000,planMode:'now',thFactor:0.964,
- celebBase:{small:24,big:60},celebCost:{small:[6400,6650,5940,1340],big:[29700,33250,32000,6700]},server:'',refillHours:12,useStock:true,stockHours:24,keepStock:2000,upd:{},recruit:0,speed:1,tribe:'romans',prio:['army','celeb','mil','eco','store','infra','pcp','upg','def','exp'],bhorizon:21,mbDefault:10,broutes:'mine',fixedCover:'army',fixedMode:'calc',focus:'',focusHrs:24,focusUntil:'hours'};
+ celebBase:{small:24,big:60},celebCost:{small:[6400,6650,5940,1340],big:[29700,33250,32000,6700]},server:'',refillHours:12,useStock:true,stockHours:24,keepStock:2000,upd:{},recruit:0,speed:1,tribe:'romans',prio:['army','celeb','mil','eco','store','infra','pcp','upg','def','exp'],bhorizon:21,mbDefault:10,broutes:'mine',fixedCover:'army',fixedMode:'calc',focus:'',focusHrs:24,focusUntil:'hours',npcGold:3,npcMinSave:2};
 function clone(o){return JSON.parse(JSON.stringify(o));}
 function sj(o){return JSON.stringify(o,function(k,v){if(v&&typeof v==='object'&&!Array.isArray(v)){var s={};Object.keys(v).sort().forEach(function(x){s[x]=v[x];});return s;}return v;});}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -488,6 +488,146 @@ function focusEst(per){var g=focusG(),V=S.villages,v=V[g.village],cost=goalCost(
  var T=0,bott=-1,per2=[0,0,0,0];
  for(i=0;i<4;i++){if(cost[i]<=0)continue;var need=Math.max(0,cost[i]-s0[i]);if(need<=0)continue;per2[i]=D[i]>0.5?need/D[i]:Infinity;if(per2[i]>T){T=per2[i];bott=i;}}
  return {T:isFinite(T)?(T>0?Math.max(1,T):720):24,eta:T,covered:T===0,inf:!isFinite(T),bott:bott,D:D,s0:s0,cost:cost,per:per2,known:!!known};}
+/* ---------- zlato: kada se skladišta pune i kada se isplati NPC razmena ---------- */
+/* Stanje: {t: sati od sada, s: zalihe u selu cilja}. Zalihe rastu stalnim dotokom D do kapaciteta, višak se gubi.
+   NPC razmena menja odnos sirovina u jednom selu (cena po razmeni, ne po količini), pa je cilj što manje razmena,
+   svaka u trenutku kada zbir zaliha prvi put pokrije trošak gradnje. */
+var GK=0.01,GM=500;
+function gAt(st,tau,D,cap){var d=Math.max(0,tau-st.t);return st.s.map(function(x,r){var y=x+D[r]*d;return cap[r]?Math.min(cap[r],Math.max(x,y)):y;});}
+function gSlack(s,c,keep){var f=0,r;for(r=0;r<3;r++)f+=s[r]-c[r];var cr=s[3]-c[3];return f+(cr>=0?Math.max(0,cr-keep):cr);}
+function gNone(st,c,D,cap,tmin){var m=Math.max(st.t,tmin),s=gAt(st,m,D,cap),t=m,r;
+ for(r=0;r<4;r++){var d=c[r]-s[r];if(d>1e-6){if(!(D[r]>1e-6))return Infinity;t=Math.max(t,m+d/D[r]);}}
+ return t;}
+function gFeas(st,c,D,cap,keep,tmin,hi){var m=Math.max(st.t,tmin),i;
+ if(gSlack(gAt(st,m,D,cap),c,keep)>=0)return m;
+ if(!isFinite(hi)){hi=m+1;for(i=0;i<16&&gSlack(gAt(st,hi,D,cap),c,keep)<0;i++)hi=m+(hi-m)*2;if(gSlack(gAt(st,hi,D,cap),c,keep)<0)return Infinity;}
+ var lo=m;for(i=0;i<40;i++){var mid=(lo+hi)/2;if(gSlack(gAt(st,mid,D,cap),c,keep)>=0)hi=mid;else lo=mid;}
+ return hi;}
+function gSeg(st,tau,D,cap){var d=Math.max(0,tau-st.t);
+ return {s:gAt(st,tau,D,cap),lost:st.s.map(function(x,r){if(!cap[r]||!(D[r]>0))return 0;var tc=Math.max(0,(cap[r]-x)/D[r]);return D[r]*Math.max(0,d-tc);})};}
+function gTrade(s,c,keep){var def=[0,0,0,0],src=[0,0,0,0],dt=0,sm=0,r;
+ for(r=0;r<4;r++){def[r]=Math.max(0,c[r]-s[r]);dt+=def[r];}
+ for(r=0;r<3;r++)src[r]=Math.max(0,s[r]-c[r]);src[3]=Math.max(0,s[3]-c[3]-keep);
+ for(r=0;r<4;r++)sm+=src[r];
+ if(!(dt>0)||sm<dt-1e-6)return null;
+ var take=src.map(function(x){return x*dt/sm;});
+ return {s:s.map(function(x,q){return def[q]>0?c[q]:x-take[q];}),from:take,to:def,amt:dt};}
+function gSpill(s,c,cap,keep,r){var ex=s[r]-c[r]-(r===3?keep:0);if(!(ex>0))return null;
+ var def=[0,0,0,0],to=[0,0,0,0],mv=0,q;
+ for(q=0;q<4;q++)if(q!==r)def[q]=Math.max(0,c[q]-s[q]);
+ [0,1,2,3].filter(function(x){return def[x]>0;}).sort(function(a,b){return def[b]-def[a];}).forEach(function(x){
+  var a=Math.min(def[x],Math.max(0,(cap[x]||1e18)-s[x]),ex-mv);if(a>0){to[x]=a;mv+=a;}});
+ if(!(mv>0))return null;
+ var ns=s.slice();ns[r]-=mv;for(q=0;q<4;q++)ns[q]+=to[q];
+ return {s:ns,mv:mv,from:r,to:to};}
+/* vreme se poravnava na tvoje prijave (CT, sati od sada): plaćanje i razmena se rade tada */
+function gSnap(CT,t){if(!isFinite(t))return t;for(var i=0;i<CT.length;i++)if(CT[i]>=t-1e-9)return CT[i];return t;}
+function gLast(CT,from,to){var b=from;for(var i=0;i<CT.length;i++)if(CT[i]>=from-1e-9&&CT[i]<=to+1e-9)b=Math.max(b,CT[i]);return b;}
+/* jedan korak gradnje: najranije vreme plaćanja uz najviše nmax razmena */
+function gStepPlan(st,c,D,cap,keep,tmin,nmax,CT){
+ var cur={t:st.t,s:st.s.slice()},npcs=[],lost=[0,0,0,0],left=nmax,guard=0,pay=Infinity,sf=null,r;
+ function add(a){for(var q=0;q<4;q++)lost[q]+=a[q];}
+ while(guard++<8){
+  var tN0=gNone(cur,c,D,cap,tmin),tN=gSnap(CT,tN0),tF0=left>0?gFeas(cur,c,D,cap,keep,tmin,tN0):Infinity,tF=gSnap(CT,tF0);
+  if(!isFinite(tN)&&!isFinite(tF))return null;
+  if(left>=2&&isFinite(tF)){
+   var best=null;
+   for(r=0;r<4;r++){if(!(D[r]>1e-6)||!cap[r])continue;
+    var tc=cur.t+Math.max(0,(cap[r]-cur.s[r])/D[r]),ts=gLast(CT,cur.t,tc);
+    if(ts>cur.t+GK&&ts<tF-GK&&(!best||ts<best.t)){var tr=gSpill(gSeg(cur,ts,D,cap).s,c,cap,keep,r);if(tr&&tr.mv>=GM)best={t:ts,tr:tr};}}
+   if(best){add(gSeg(cur,best.t,D,cap).lost);npcs.push({t:best.t,kind:'spill',mv:best.tr.mv,from:best.tr.from,to:best.tr.to});cur={t:best.t,s:best.tr.s};left--;continue;}}
+  if(left>=1&&isFinite(tF)&&tN-tF>GK){
+   var sg=gSeg(cur,tF,D,cap),tr2=gTrade(sg.s,c,keep);
+   if(tr2){add(sg.lost);npcs.push({t:tF,kind:'final',amt:tr2.amt,from:tr2.from,to:tr2.to,pre:sg.s.slice()});pay=tF;sf=tr2.s.map(function(x,q){return x-c[q];});break;}}
+  var sg2=gSeg(cur,tN,D,cap);add(sg2.lost);pay=tN;sf=sg2.s.map(function(x,q){return x-c[q];});break;}
+ if(!isFinite(pay))return null;
+ return {t:pay,npcs:npcs,lost:lost,s:sf};}
+/* plaćanje jednog nivoa: sa Plus redom (može da se stavi u red dok prethodni traje) ili bez njega */
+function gPlace(I,st,sp,rdP,rdN,endPrev,n){var pl=null,usePlus=false;
+ if(I.plusEnd>0){pl=gStepPlan(st,sp.cost,I.D,I.cap,I.keep,rdP,n,I.CT);if(pl&&pl.t<I.plusEnd)usePlus=true;else pl=null;}
+ if(!pl)pl=gStepPlan(st,sp.cost,I.D,I.cap,I.keep,rdN,n,I.CT);
+ if(!pl)return null;
+ return {pl:pl,start:usePlus?Math.max(pl.t,endPrev):pl.t,plus:usePlus};}
+/* razmene u istom trenutku se spajaju u jednu: cena je ista bez obzira na količinu */
+function gMerge(e,lastF,cap){if(!(e.kind==='final'&&lastF&&Math.abs(e.t-lastF.t)<GK))return false;
+ for(var q=0;q<4;q++)if(cap[q]&&lastF.pre[q]+lastF.to[q]+e.to[q]-lastF.from[q]-e.from[q]>cap[q]+1e-6)return false;
+ return true;}
+function gCost(pl,lastF,cap){return pl.npcs.filter(function(e){return !gMerge(e,lastF,cap);}).length;}
+/* ceo cilj korak po korak; mode: 'none' bez zlata, 'auto' razmena samo kad štedi bar minSave sati po razmeni */
+function goldSim(I,mode){
+ var st={t:0,s:I.s0.slice()},endPrev=I.lane0,rdP=I.rdP,rdN=I.lane0,lost=[0,0,0,0],gold=0,evs=[],steps=[],blocked=null,lastF=null,i,n,q;
+ for(i=0;i<I.steps.length;i++){var sp=I.steps[i];
+  for(q=0;q<4;q++)if(I.cap[q]&&sp.cost[q]>I.cap[q]){blocked={i:i,lv:sp.lv,r:q,need:sp.cost[q],cap:I.cap[q]};break;}
+  if(blocked)break;
+  var A=gPlace(I,st,sp,rdP,rdN,endPrev,0);
+  if(mode==='auto'){
+   if(!A){for(n=1;n<=3&&!A;n++)A=gPlace(I,st,sp,rdP,rdN,endPrev,n);}
+   else for(n=1;n<=3;n++){var B=gPlace(I,st,sp,rdP,rdN,endPrev,n);if(!B)break;
+    var thr=gCost(B.pl,lastF,I.cap)<=gCost(A.pl,lastF,I.cap)?GK:Math.max(GK,I.minSave-1e-9);
+    if(A.start-B.start>=thr){A=B;}else break;}}
+  if(!A){blocked={i:i,lv:sp.lv,r:-1};break;}
+  var pl=A.pl;
+  pl.npcs.forEach(function(e){var lvx={lv:sp.lv,field:sp.field,q:sp.q};
+   if(gMerge(e,lastF,I.cap)){lastF.lvs.push(lvx);lastF.amt+=e.amt;for(q=0;q<4;q++){lastF.from[q]+=e.from[q];lastF.to[q]+=e.to[q];}}
+   else{var ne={t:e.t,step:i,lvs:[lvx],kind:e.kind,amt:e.amt,mv:e.mv,pre:e.pre,from:e.from.slice?e.from.slice():e.from,to:e.to.slice?e.to.slice():e.to};evs.push(ne);gold+=I.price;if(e.kind==='final')lastF=ne;}});
+  for(q=0;q<4;q++)lost[q]+=pl.lost[q];
+  var end=A.start+sp.dur;
+  steps.push({lv:sp.lv,field:sp.field,pay:pl.t,start:A.start,end:end,n:pl.npcs.length});
+  st={t:pl.t,s:pl.s};rdP=A.start;rdN=end;endPrev=end;}
+ return {finish:blocked?Infinity:endPrev,gold:gold,evs:evs,lost:lost,steps:steps,blocked:blocked,more:I.more};}
+/* dotok u selo cilja kada sva sela šalju sve (bez NPC u selima) */
+function focusFlow(per){var g=focusG(),V=S.villages,v=V[g.village],cost=goalCost(g),T0=0.05,saved={},rates,op,prevOvr=focusOvr;
+ ids().forEach(function(id){saved[id]=V[id].npc;V[id].npc=false;});
+ try{focusOvr=T0;rates=getRates('now',per);op=optimize(rates);}finally{focusOvr=prevOvr;ids().forEach(function(id){V[id].npc=saved[id];});}
+ var pv=op.vil[g.village],rate=cost.map(function(c){return c/T0;});
+ return [0,1,2,3].map(function(q){var d=pv?Math.max(0,rate[q]-pv.short[q]):0;return q===3?Math.max(d,v.prod[3]>0?v.prod[3]:0):d;});}
+function stockNow(v){var sa=v.stockAt||v.asOf,dh=sa?Math.max(0,Math.min(48,(Date.now()-Date.parse(sa))/36e5)):0;
+ return [0,1,2,3].map(function(q){var x=(v.stock[q]||0)+v.prod[q]*dh,cap=q<3?v.cap[0]:v.cap[1];return cap?Math.min(cap,x):x;});}
+function goldInputs(P){var g=focusG();if(!g)return null;var v=S.villages[g.village],st=S.settings;if(!v)return null;
+ if(!v.stock.every(function(x){return x!=null;})||!(v.cap[0]>0&&v.cap[1]>0))return {err:'stock',village:g.village};
+ var k=tabKey(g),steps=[],T=gSteps(g).T,dn0=gDn(g),n,more=false,now=Date.now(),lane=lane0(null,isFld(k)),end0=0;
+ for(n=dn0;n<T;n++){if(steps.length>=40){more=true;break;}var sp=gStep(g,n);steps.push({lv:sp.lv,field:sp.field,q:sp.q,cost:lvCost(g,sp.lv),dur:stepSec(g,sp.lv,v)/3600});}
+ var be=[];(v.bq||[]).forEach(function(b){var e=b.end?Date.parse(b.end):0;if(e>now&&lane0(null,!!b.fld)===lane){be.push((e-now)/36e5);end0=Math.max(end0,(e-now)/36e5);}});be.sort(function(a,b){return a-b;});
+ return {g:g,v:v,D:focusFlow(P.per||celebPerDay()),s0:stockNow(v),cap:[v.cap[0],v.cap[0],v.cap[0],v.cap[1]],keep:st.keepStock==null?2000:st.keepStock,
+  price:st.npcGold==null?3:+st.npcGold,minSave:st.npcMinSave==null?2:+st.npcMinSave,steps:steps,lane0:end0,rdP:be.length>=2?be[be.length-2]:0,more:more,
+  CT:checkTimes(now,+st.bhorizon||21).map(function(x){return (x-now)/36e5;}),plusEnd:st.plus?(st.plusUntil?(Date.parse(st.plusUntil)-now)/36e5:Infinity):0};}
+function goldPlan(P){if(P.gold!==undefined)return P.gold;var I=goldInputs(P),G=null;
+ if(I&&!I.err&&I.steps.length){G={I:I,none:goldSim(I,'none'),auto:goldSim(I,'auto')};}
+ else if(I&&I.err)G={err:I.err,village:I.village};
+ P.gold=G;return G;}
+/* kada se skladišta i silosi pune: po selu i sirovini, od trenutne (preračunate) zalihe i neto dotoka */
+function fillFc(P){var out=[],V=S.villages,fg=focusG(),G=fg?goldPlan(P):null;
+ ids().forEach(function(id){var v=V[id],pv=P.vil[id];if(!pv||!v.stock.every(function(x){return x!=null;})||!(v.cap[0]>0&&v.cap[1]>0))return;
+  var s=stockNow(v),useD=G&&G.I&&fg.village===id;
+  for(var r=0;r<4;r++){var cap=r<3?v.cap[0]:v.cap[1],rate=useD?G.I.D[r]:pv.net[r];if(!(rate>1))continue;
+   var h=Math.max(0,cap-s[r])/rate;out.push({id:id,r:r,h:h,full:s[r]>=cap-1,rate:rate,cap:cap,s:s[r]});}});
+ return out;}
+function gList(a,min){var p=[];for(var r=0;r<4;r++)if(a[r]>=(min||100))p.push('<b>'+fmt(Math.round(a[r]/100)*100)+'</b> '+RN[r]);return p.join(', ');}
+function goldLine(P){var G=goldPlan(P);if(!G||G.err)return '';var a=G.none,b=G.auto;
+ if(a.blocked&&(a.blocked.r>=0||b.blocked))return '';
+ if(a.blocked)return 'Zlato: bez NPC razmene se cilj ne može platiti. Potrebno zlata: '+fmt(b.gold)+'.';
+ if(!b.evs.length)return 'Zlato: NPC razmena ovde ne štedi bar '+hdur(Math.max(0,G.I.minSave))+', pa je ne treba.';
+ var sv=a.finish-b.finish,f=b.evs[0];
+ return 'Zlato: '+b.evs.length+(b.evs.length===1?' NPC razmena':' NPC razmene')+' ('+fmt(b.gold)+(b.evs.length===1?' zlata) skraćuje':' zlata) skraćuju')+(isFinite(sv)?' čekanje za '+hdur(sv):' čekanje')+', prva '+(f.t<0.02?'odmah':'u '+dtf(Date.now()+f.t*36e5))+'.';}
+function goldEv(e,vid){var lv=e.lvs.map(function(l){return l.q>1?'nivo '+l.lv+', polje '+l.field:'nivo '+l.lv;}).join(' i '),w=e.kind==='spill'?
+  (e.from<3?'skladište':'silos')+' ('+RN[e.from]+') je puno, razmeni <b>'+fmt(Math.round(e.mv/100)*100)+'</b> '+RN[e.from]+' za '+gList(e.to)+' pre nego što se višak izgubi':
+  'uzmi '+gList(e.from)+' i razmeni za '+gList(e.to)+', pa odmah plati '+lv;
+ return '<li><b>'+(e.t<0.02?'odmah':dtf(Date.now()+e.t*36e5))+'</b> u selu '+vid+': '+w+'.</li>';}
+function goldHTML(P){var G=goldPlan(P);if(!G)return '';
+ if(G.err)return '<p class="hint">Za procenu zlata upiši zalihe i kapacitet skladišta sela '+G.village+' na ekranu Stanje.</p>';
+ var I=G.I,a=G.none,b=G.auto,now=Date.now(),h='<h4 style="margin:12px 0 4px">Zlato i NPC razmena</h4>';
+ if(a.blocked&&a.blocked.r>=0)return h+'<div class="al bad">Nivo '+a.blocked.lv+' traži '+fmt(a.blocked.need)+' '+RN[a.blocked.r]+', ali '+(a.blocked.r<3?'skladište':'silos')+' prima samo '+fmt(a.blocked.cap)+'. Prvo ga podigni, razmena tu ne pomaže.</div>';
+ if(b.blocked)return h+'<p class="hint">Cilj se ne može platiti jer u selo ne stiže sirovina koja nedostaje, a razmena ne može da je nadoknadi.</p>';
+ var fin=function(x){return isFinite(x)?dtf(now+x*36e5):'-';},sv=a.finish-b.finish,hpg=b.gold>0&&isFinite(sv)?sv/b.gold:0;
+ h+='<div class="scroll"><table><tr><th>Varijanta</th><th>Cilj gotov</th><th class="r">Zlato</th><th class="r">Ušteda</th><th class="r">Sati po zlatu</th></tr>'+
+  '<tr><td>Bez zlata</td><td>'+fin(a.finish)+'</td><td class="r">0</td><td class="r">-</td><td class="r">-</td></tr>'+
+  '<tr><td>NPC razmena kad se isplati</td><td>'+fin(b.finish)+'</td><td class="r">'+fmt(b.gold)+'</td><td class="r">'+(b.evs.length&&isFinite(sv)?hdur(sv):'-')+'</td><td class="r">'+(hpg>0?(Math.round(hpg*10)/10+'').replace('.',DS):'-')+'</td></tr></table></div>';
+ if(a.blocked)h+='<p class="hint">Bez NPC razmene cilj se ne može platiti, jer u selo ne stiže sirovina koja nedostaje.</p>';
+ if(!b.evs.length)h+='<p class="hint">Nijedna razmena ne skraćuje čekanje bar za '+hdur(Math.max(0,I.minSave))+', pa zlato ne trošim. Cena jedne razmene je '+fmt(I.price)+' zlata.</p>';
+ else h+='<p class="hint" style="margin:6px 0 2px">Cena jedne razmene je '+fmt(I.price)+' zlata, bez obzira na količinu. Zato planer pravi što manje, većih razmena: glavna je u trenutku kada zbir zaliha prvi put pokrije trošak.</p><ul class="gl">'+b.evs.slice(0,6).map(function(e){return goldEv(e,I.g.village);}).join('')+'</ul>'+(b.evs.length>6?'<p class="hint">Prikazano je prvih 6 razmena od '+b.evs.length+'.</p>':'');
+ var fl=(P.fill||[]).filter(function(x){return x.id===I.g.village&&(x.full||x.h<48);});
+ if(fl.length)h+='<p class="hint">Skladišta u selu '+I.g.village+': '+fl.map(function(x){return RN[x.r]+(x.full?' puno već sada':' puno za '+hdur(x.h));}).join(', ')+'. Šta se preliva, gubi se.</p>';
+  return h+'<p class="hint">Procena računa dotok kada sva sela šalju sve, zalihe preračunate do sada, plaćanje i razmene u vreme tvojih prijava i Plus red (ako je uključen), isto kao u proceni „Sa gradnjom po nivoima“. Razmena može da potroši žito samo iznad '+fmt(I.keep)+'. Cenu razmene i najmanju uštedu podešavaš u Podešavanjima.</p>';}
 function actGoals(mode){var f=focusG();return f?[f]:(mode==='now'?S.goals.filter(function(g){return !g.done;}):[]);}
 function effective(g){return g.building==='Kasarna'||g.building==='Štala';}
 function lineSec(v,l,mode){var s=l.sec;if(mode==='after'){S.goals.forEach(function(g){if(!g.done&&g.village===v.id&&effective(g)&&g.building===l.building&&g.to>goalLv(g))s*=Math.pow(0.9,g.to-goalLv(g));});}return s;}
@@ -803,7 +943,7 @@ function plan1(){planAt=Date.now();
  P.sim=simulate(t0,S.settings.horizon,{pause:!!focusG()});
  P.sim.events.forEach(function(e){e.acts=e.acts||[];Object.keys(P.vil).forEach(function(id){var v=P.vil[id];if(v.npcUsed>5||sum(v.npc)>5){e.acts.push({k:'npc',id:id,amt:v.npc.map(function(x){return x*e.gapH;})});}});});
  P.rb=rebalance(P);if(P.sim.events[0])P.rb.moves.forEach(function(mv){P.sim.events[0].acts.push({k:'send',id:mv.from,mv:mv});});
- P.alerts=alerts(P);PL=P;return P;}
+ P.fill=fillFc(P);P.alerts=alerts(P);PL=P;return P;}
 function alerts(P){var A=[],V=S.villages,now=Date.now();
  if(!ids().length)return A;
  var old=ids().filter(function(i){return hasData(V[i])&&V[i].asOf&&now-Date.parse(V[i].asOf)>24*36e5;});
@@ -813,8 +953,10 @@ function alerts(P){var A=[],V=S.villages,now=Date.now();
  Object.keys(P.vil).forEach(function(i){var v=P.vil[i],sh=v.short.slice(0,3).concat(v.short[3]);if(sum(sh)>60&&v.eff!=='off'&&!(P.fest&&focusG()&&focusG().village===i))A.push({l:'bad',t:'Selo '+i+': ostaje nepokriveno '+RN.map(function(n,r){return sh[r]>30?fmt(sh[r])+' '+n:null;}).filter(Boolean).join(', ')+' po satu.'});
   var need=P.merchNeed[i]||0,have=V[i].merchants;if(have&&need>have)A.push({l:'warn',t:'Selo '+i+': za rute treba '+need+' trgovaca, a ima '+have+'. Podigni pijacu ili smanji rute.'});});
  ids().forEach(function(i){var v=V[i],pv=P.vil[i];if(!pv||!v.stock.every(function(x){return x!=null;}))return;
-  for(var r=0;r<4;r++){var n=pv.net[r];if(n<-1&&v.stock[r]/-n<12)A.push({l:'warn',t:'Selo '+i+': '+RN[r]+' će se potrošiti za '+hdur(v.stock[r]/-n)+'.'});
-   var cap=r<3?v.cap[0]:v.cap[1];if(cap&&n>1&&(cap-v.stock[r])/n<12)A.push({l:'warn',t:'Selo '+i+': '+RN[r]+' puni skladište za '+hdur(Math.max(0,cap-v.stock[r])/n)+'.'});}});
+  var sn=stockNow(v);
+  for(var r=0;r<4;r++){var n=pv.net[r];if(n<-1&&sn[r]/-n<12)A.push({l:'warn',t:'Selo '+i+': '+RN[r]+' će se potrošiti za '+hdur(sn[r]/-n)+'.'});}});
+ (P.fill||[]).forEach(function(x){if(x.full)A.push({l:'warn',t:'Selo '+x.id+': '+RN[x.r]+', '+(x.r<3?'skladište':'silos')+' je puno, višak se gubi (oko '+fmt(x.rate)+' po satu).'});
+  else if(x.h<12)A.push({l:'warn',t:'Selo '+x.id+': '+RN[x.r]+' puni skladište za '+hdur(x.h)+'.'});});
  var e0=P.sim.events[0];if(e0)e0.acts.forEach(function(a){if(a.k==='train'){var v=V[a.id];for(var r=0;r<4;r++){var cap=r<3?v.cap[0]:v.cap[1];if(cap&&a.cost[r]>cap){A.push({l:'warn',t:'Selo '+a.id+': red obuke od '+a.n+' × '+un(a.line.unit)+' traži '+fmt(a.cost[r])+' '+RN[r]+', a skladište prima '+fmt(cap)+'.'});break;}}}});
 var spare=0,grow=0;Object.keys(P.vil).forEach(function(id){var pv=P.vil[id];if(pv.eff!=='off')spare+=pv.left[3];V[id].lines.forEach(function(l){if(!focusG()&&l.on!==false&&l.sec>0&&l.upkeep)grow+=3600/l.sec*l.upkeep*24;});});
  if(grow>0){var days=spare/grow;A.push({l:days<14?'warn':'info',t:'Obuka svakog dana povećava potrošnju žita za oko '+fmt(grow)+' po satu. Ukupan višak žita u selima koja učestvuju (oko '+fmt(spare)+' po satu) traje oko '+Math.floor(days)+' dana. Plan ruta treba osvežavati.'});}
@@ -911,7 +1053,8 @@ function card(id,P){var v=S.villages[id],pv=P.vil[id];
   if(i.length)h+='<dt>Prima</dt><dd>'+i.map(function(r){return r.from+' ('+fmt(r.tot)+')';}).join(', ')+'</dd>';
   if(pv.npcUsed>5)h+='<dt>NPC po satu</dt><dd>'+fmt(pv.npc[0])+' · '+fmt(pv.npc[1])+' · '+fmt(pv.npc[2])+'</dd>';
   h+='<dt>Neto po satu posle ruta</dt></dl>'+netCells(pv.net)+'<dl>';
-  if(v.stock.every(function(x){return x!=null;})){var w=[];for(var r=0;r<4;r++){var n=pv.net[r];if(n<-1&&v.stock[r]/-n<72)w.push(RN[r]+' prazno za '+hdur(v.stock[r]/-n));}if(w.length)h+='<dt>Zalihe</dt><dd>'+w.join(', ')+'</dd>';}}
+  if(v.stock.every(function(x){return x!=null;})){var w=[];for(var r=0;r<4;r++){var n=pv.net[r];if(n<-1&&v.stock[r]/-n<72)w.push(RN[r]+' prazno za '+hdur(v.stock[r]/-n));}if(w.length)h+='<dt>Zalihe</dt><dd>'+w.join(', ')+'</dd>';
+   var fw=(P.fill||[]).filter(function(x){return x.id===id&&(x.full||x.h<72);});if(fw.length)h+='<dt>Puno za</dt><dd>'+fw.map(function(x){return RN[x.r]+(x.full?' (već puno)':' '+hdur(x.h));}).join(', ')+'</dd>';}}
  else h+='<dt>Proizvodnja nije uneta</dt>';
  return h+'<dt>'+esc(stateRead(v))+'</dt></dl></article>';}
 function kpHTML(P){var rows='',all=0;Object.keys(P.kp.rows).forEach(function(id){var v=S.villages[id],r=P.kp.rows[id];rows+='<tr><td>'+id+'</td><td>'+(v.celeb.type==='big'?'veliko':'malo')+'</td><td>'+hms(thDur(v,v.celeb.type))+'</td><td class="r">'+r.perDay.toFixed(2).replace('.',DS)+'</td><td class="r">'+fmt(r.kp)+'</td></tr>';});
@@ -1001,13 +1144,14 @@ function focusEta(P){var g=focusG();if(!g)return '';var o='',fe=P.fest;
   else o+='Procena: resursi za ceo cilj stižu za oko '+hdur(fe.eta)+' (oko '+dtf(Date.now()+fe.eta*36e5)+')'+(fe.bott>=0?', najduže se čeka '+RN[fe.bott]:'')+'. ';}
  var B=bplan(),dn=B.done[g.id];
  o+=dn?'Sa gradnjom po nivoima cilj bi bio gotov oko '+dtf(dn)+'.':'Cilj se ne završava u narednih '+(S.settings.bhorizon||21)+' dana plana.';
+ var gl=goldLine(P);if(gl)o+=' '+gl;
  return o;}
 function focusBanner(){var g=focusG();if(!g)return '';
  return '<div class="al warn" style="margin:8px 0"><b>Fokus je uključen:</b> '+esc(gbn(g))+(gSteps(g).q>1?' × '+gSteps(g).q:'')+' u selu '+g.village+'. Obuka, slavlja i ostali ciljevi su pauzirani. Rute pokrivaju samo ovaj cilj i potrošnju žita.'+' '+esc(focusEta(plan()))+' <button class="sm" data-act="focus-off">Isključi fokus</button></div>';}
 var focusPick='';
 function focusCard(P){var g=focusG(),st=S.settings,until=st.focusUntil==='done',rok='<label style="width:230px">Rok'+sel('s|_|focusUntil',[['hours','Za upisani broj sati'],['done','Do završetka (šalje se sve)']],until?'done':'hours')+'</label>',hrs=until?'':'<label style="width:160px">Završi za (sati)'+inp('s|_|focusHrs',st.focusHrs==null?24:st.focusHrs)+'</label>';
  if(g)return '<div class="card" style="border-left:5px solid var(--warn);margin-bottom:8px"><h3 style="margin-top:0">Fokus je uključen: '+esc(gbn(g))+(gSteps(g).q>1?' × '+gSteps(g).q:'')+' u selu '+g.village+'</h3>'+
-  '<p style="margin:0 0 6px">Sve ostalo je pauzirano: obuka, slavlja i ostali ciljevi. Rute se računaju samo za ovaj cilj i za pokrivanje potrošnje žita.</p><div class="row">'+rok+hrs+'<button class="pri" data-act="focus-off">Isključi fokus</button></div>'+'<p style="margin:6px 0 0">'+esc(focusEta(P))+'</p>'+
+  '<p style="margin:0 0 6px">Sve ostalo je pauzirano: obuka, slavlja i ostali ciljevi. Rute se računaju samo za ovaj cilj i za pokrivanje potrošnje žita.</p><div class="row">'+rok+hrs+'<button class="pri" data-act="focus-off">Isključi fokus</button></div>'+'<p style="margin:6px 0 0">'+esc(focusEta(P))+'</p>'+goldHTML(P)+
   '<p class="hint">Sela šalju ovom cilju sve što mogu da pošalju. Ako izabereš „Do završetka“, šalje se sve što sela mogu, a aplikacija procenjuje kad će cilj biti plaćen i gotov. Ako upišeš sate, računa se tako da cilj bude plaćen za taj broj sati (što je broj manji, to se više šalje, a najbrže je 1). Sva sela šalju 100% viška, bez obzira na ulogu (daje ili prima) i na podešeno „Daje % viška“, a zalihe drveta, gline i gvožđa u selima se šalju do kraja. Žito se šalje samo iz viška koji ostane posle potrošnje vojske. Stalne rute za obuku vojske se ne računaju dok je fokus uključen, pa ih u igri možeš da ostaviš ili obrišeš. Podešavanja „Plan za“ i „Stalne rute pokrivaju“ ne važe dok je fokus uključen. Satnica i Izgradnja takođe ne planiraju obuku i slavlja. Kad se cilj završi, fokus se sam gasi.</p></div>';
  var open=S.goals.filter(function(x){return !x.done;});if(focusPick&&!open.some(function(x){return x.id===focusPick;}))focusPick='';
  return '<div class="card" style="margin-bottom:8px"><h3 style="margin-top:0">Režim fokusa</h3><p class="hint" style="margin:0 0 6px">Jednim dugmetom pauziraš sve planirano (obuku, slavlja i sve ostale ciljeve). Rute se tada računaju samo za jedan cilj koji izabereš i za pokrivanje potrošnje žita.</p>'+
@@ -1182,6 +1326,7 @@ function vPodes(){var st=S.settings,h='<h2>Podešavanja</h2>';
  h+='<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Obuka jedinica</h3><div class="fgrid"><label>Bonus saveza: brža obuka (Recruitment)<select data-k="s|_|recruit" data-t="num">'+[0,2,4,6,8,10].map(function(x){return '<option value="'+x+'"'+(x==(st.recruit||0)?' selected':'')+'>'+x+'%</option>';}).join('')+'</select></label><label>Brzina sveta (x)'+inp('s|_|speed',st.speed==null?1:st.speed)+'</label></div><p class="hint">Bonus saveza važi za ceo nalog (2% po nivou, najviše 10%). Nivo kasarne, štale i radionice, nivo pojila i kacigu heroja upisuješ u svakom selu na ekranu Stanje. Trajanje obuke jedne jedinice je osnovno trajanje × 0,9 na (nivo − 1), umanjeno za bonus saveza i podeljeno sa (1 + kaciga heroja). Osnovno trajanje je za svet brzine 1.</p></div>';
  h+='<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Rute i trgovci</h3><div class="fgrid"><label>Brzina trgovca (polja na sat)'+inp('s|_|merchSpeed',st.merchSpeed)+'</label><label>Ponavljanje ruta (h)'+inp('s|_|routeEvery',st.routeEvery)+'</label><label>Najmanji tovar po satu'+inp('s|_|minLoad',st.minLoad)+'</label><label>Prag za auto-uključenje (drvo+glina+gvožđe na sat)'+inp('s|_|autoThreshold',st.autoThreshold)+'</label><label>Adresa sveta'+inp('s|_|server',st.server,'text','ts1.x1.europe.travian.com')+'</label></div><p class="hint">Selo sa učešćem „Ne učestvuje“ i uključenim automatskim uključenjem postaje davalac čim mu zbir proizvodnje pređe prag. Potpuno razvijeno selo ima oko 5.250 po satu.</p></div>';
  h+='<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Zalihe i korekcija ruta</h3>'+chk('s|_|useStock',st.useStock!==false,'Računaj jednokratne pošiljke prema zalihama u bazi')+'<div class="fgrid"><label>Gledam unapred (h)<select data-k="s|_|stockHours" data-t="num">'+[12,24,36,48].map(function(x){return '<option'+(x==st.stockHours?' selected':'')+'>'+x+'</option>';}).join('')+'</select></label><label>Zaliha koja ostaje u selu (po resursu)'+inp('s|_|keepStock',st.keepStock)+'</label></div><p class="hint">Sela koja nemaju unete sve četiri zalihe se preskaču. Zalihe se od trenutka očitavanja računaju unapred sa proizvodnjom.</p></div>';
+ h+='<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Zlato i NPC razmena</h3><div class="fgrid"><label>Cena jedne NPC razmene (zlato)'+inp('s|_|npcGold',st.npcGold==null?3:st.npcGold)+'</label><label>Najmanja ušteda koja opravdava razmenu (h)'+inp('s|_|npcMinSave',st.npcMinSave==null?2:st.npcMinSave)+'</label></div><p class="hint">Razmena menja odnos sirovina u jednom selu i košta isto bez obzira na količinu, pa planer traži što manje razmena. U režimu fokusa predlaže razmenu samo ako svaka skraćuje čekanje bar za upisani broj sati. Upiši 0 da predloži svaku koja išta štedi.</p></div>';
  h+='<div class="card" style="margin-top:8px"><h3 style="margin-top:0">Slavlja</h3><div class="fgrid"><label>Faktor skraćenja po nivou opštine'+inp('s|_|thFactor',String(st.thFactor).replace('.',DS),'text')+'</label><label>Osnovno trajanje malog (h)'+inp('s|_|celebBase.small',st.celebBase.small)+'</label><label>Osnovno trajanje velikog (h)'+inp('s|_|celebBase.big',st.celebBase.big)+'</label></div>'+
   '<div class="f4"><span></span>'+RN.map(function(n){return '<span class="hh">'+n+'</span>';}).join('')+'<b>Malo</b>'+[0,1,2,3].map(function(r){return inp('s|_|celebCost.small.'+r,st.celebCost.small[r]);}).join('')+'<b>Veliko</b>'+[0,1,2,3].map(function(r){return inp('s|_|celebCost.big.'+r,st.celebCost.big[r]);}).join('')+'</div></div>';
  return h;}
@@ -1265,7 +1410,7 @@ function onChange(el){
   var m2=path.match(/^lines\.(\d+)\.queueEnd$/);if(m2){var qc=$('[data-k="v|'+id+'|lines.'+m2[1]+'.queue"]');if(qc)qc.value=qCount(v.lines[+m2[1]]);}
   if(path==='celeb.endsAt'&&val&&el.dataset.t==='rem'){} 
   save('v',id);patchHints(id);}
- else if(scope==='s'){if(path==='thFactor'&&typeof val==='string'){val=parseNum(val)||0.964;}if(path==='plusUntil'&&!val)val='';if(path==='horizon'||path==='routeEvery'||path==='minLoad'||path==='merchSpeed'||path==='autoThreshold'||path==='stockHours'||path==='keepStock'||path==='bhorizon'||path==='mbDefault'){if(val==null)val=DEF[path];}
+ else if(scope==='s'){if(path==='thFactor'&&typeof val==='string'){val=parseNum(val)||0.964;}if(path==='plusUntil'&&!val)val='';if(path==='horizon'||path==='routeEvery'||path==='minLoad'||path==='merchSpeed'||path==='autoThreshold'||path==='stockHours'||path==='keepStock'||path==='npcGold'||path==='npcMinSave'||path==='bhorizon'||path==='mbDefault'){if(val==null)val=DEF[path];}
   if(path==='speed'&&!(val>0))val=1;if(path==='recruit')val=Math.max(0,Math.min(10,+val||0));
   setPath(S.settings,path,val);save('s');if(path==='recruit'||path==='speed'||path==='tribe'){syncAll(true);dirty.stanje=true;}if(el.tagName==='SELECT'||el.type==='checkbox'||path==='checkins'||path==='plusUntil'){markAll();show(view,true);return;}}
  else if(scope==='g'){var g=S.goals.filter(function(x){return x.id===id;})[0];if(!g)return;if(path==='k')val=parseNum(val)||1.28;if(/^(from|to)$/.test(path))val=val||0;if(/^next\.\d$/.test(path))val=val||0;
@@ -1359,7 +1504,7 @@ document.addEventListener('click',guard(function(e){var b=e.target.closest('[dat
  if(a==='rclear2'){rclrAsk=false;S.routes=[];save('r');mark();show('rute',true);return;}
 }));
 window.addEventListener('hashchange',route);
-window.__trv={S:S,rebalance:rebalance,plan:plan,importText:importText,simulate:simulate,celebPerDay:celebPerDay,goalCost:goalCost,optimize:optimize,getRates:getRates,show:show,bplan:bplan,bsim:bsim,tribe:tribe,applyTribe:applyTribe,UD:UD};
+window.__trv={S:S,goldSim:goldSim,gAt:gAt,goldPlan:goldPlan,fillFc:fillFc,stockNow:stockNow,focusG:focusG,rebalance:rebalance,plan:plan,importText:importText,simulate:simulate,celebPerDay:celebPerDay,goalCost:goalCost,optimize:optimize,getRates:getRates,show:show,bplan:bplan,bsim:bsim,tribe:tribe,applyTribe:applyTribe,UD:UD};
 
 /* ---------- pokretanje ---------- */
 RN=RNL[LANG];TS=LANG==='en'?',':'.';DS=LANG==='en'?'.':',';applyStatic();
