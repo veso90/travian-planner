@@ -52,4 +52,6 @@ module.exports=[
 [`Zlato: bez NPC razmene se cilj ne može platiti. Potrebno zlata: `,`Gold: without an NPC exchange the goal cannot be paid. Gold needed: `],
 [`<p class="hint">Bez NPC razmene cilj se ne može platiti, jer u selo ne stiže sirovina koja nedostaje.</p>`,`<p class="hint">Without an NPC exchange the goal cannot be paid, because a missing resource does not reach the village.</p>`],
 [` i `,` and `],
+[`</b> u <b>`,`</b> to <b>`],
+[`za sela `,`for villages `],
 ];

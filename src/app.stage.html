@@ -674,7 +674,7 @@ function CATS(){return [['army','Obuka vojske','Obuka jedinica u kasarni, štali
  ['upg','Kovačnica i akademija','Kovačnica, akademija, unapređenja jedinica i istraživanja.'],
  ['def','Odbrana','Zidovi, bolnica, zamke.'],
  ['exp','Širenje','Rezidencija, palata, naseljenici i nova sela.']];}
-function TRIBES(){return [['romans','Rimljani'],['gaul','Galci'],['teutons','Teutonci'],['egyptians','Egipćani'],['huns','Huni']];}
+function TRIBES(){return [['romans','Rimljani'],['gaul','Gali'],['teutons','Teutonci'],['egyptians','Egipćani'],['huns','Huni']];}
 function prioList(){var p=Array.isArray(S.settings.prio)?S.settings.prio.filter(function(k,i,a){return PRIO0.indexOf(k)>=0&&a.indexOf(k)===i;}):[];PRIO0.forEach(function(k){if(p.indexOf(k)<0)p.push(k);});return p;}
 function catName(k){var c=CATS().filter(function(x){return x[0]===k;})[0];return c?c[1]:k;}
 function catRank(k){return prioList().indexOf(k);}

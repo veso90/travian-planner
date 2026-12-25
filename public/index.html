@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="sr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat. / Trade route, training, celebration and build planner for Travian Legends. Unofficial tool.">
+<meta name="description" content="Trade route, training, celebration and build planner for Travian Legends. Unofficial tool. / Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat.">
 <meta name="robots" content="noindex,nofollow">
 <style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
-<title>Travian rute i satnica</title>
+<title>Travian routes and schedule</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Source+Sans+3:wght@400;600;700&display=swap">
 <style>
 /* layout: lepljiva navigacija sa šest ekrana; mapa i kartice sela, satnica kao lista termina, forme po selu */
@@ -159,7 +159,7 @@ li.bs.late{border-color:var(--bad)}
 (function(){
 'use strict';
 /* ---------- jezik: srpski je izvorni, ostali jezici su rečnici TR[jezik] (ključ je srpski tekst) ---------- */
-var LANG='sr',TR={},TS='.',DS=',';
+var LANG='en',TR={},TS='.',DS=',';
 try{var lsl=localStorage.getItem('trv-lang');if(lsl&&/^(sr|en)$/.test(lsl))LANG=lsl;}catch(e){}
 function _t(s){var d=TR[LANG];if(!d)return s;if(Object.prototype.hasOwnProperty.call(d,s))return d[s];if(window.__trMiss)window.__trMiss[s]=1;return s;}
 TR.en={
@@ -357,6 +357,8 @@ TR.en={
 "Zlato: bez NPC razmene se cilj ne može platiti. Potrebno zlata: ":"Gold: without an NPC exchange the goal cannot be paid. Gold needed: ",
 "<p class=\"hint\">Bez NPC razmene cilj se ne može platiti, jer u selo ne stiže sirovina koja nedostaje.</p>":"<p class=\"hint\">Without an NPC exchange the goal cannot be paid, because a missing resource does not reach the village.</p>",
 " i ":" and ",
+"</b> u <b>":"</b> to <b>",
+"za sela ":"for villages ",
 "<li><span class=\"tag c\">Slavlje</span>Pokreni <b>":"<li><span class=\"tag c\">Celebration</span>Start <b>",
 "</b> u selu <b>":"</b> in village <b>",
 "</b> <i>(traje do ":"</b> <i>(lasts until ",
@@ -739,7 +741,7 @@ TR.en={
 "Širenje":"Expansion",
 "Rezidencija, palata, naseljenici i nova sela.":"Residence, palace, settlers and new villages.",
 "Rimljani":"Romans",
-"Galci":"Gauls",
+"Gali":"Gauls",
 "Teutonci":"Teutons",
 "Egipćani":"Egyptians",
 "Huni":"Huns",
@@ -1151,7 +1153,7 @@ function importPage(text,kind,target,allowNew){
    if(!(h>0)){bad.push(v.id);return;}
    var cur=(v.stockAt&&v.stock[3]!=null&&Math.abs(ref-Date.parse(v.stockAt))<20*6e4)?v.stock[3]:Math.round(pc/100*cap);
    v.prod[3]=Math.round(neg?-cur/h:(cap-cur)/h);touched[v.id]=1;n++;});
-  if(noCap.length)warns.push('za sela '+noCap.join(', ')+_t(' fali kapacitet silosa, prvo nalepi stranicu Capacity'));
+  if(noCap.length)warns.push(_t('za sela ')+noCap.join(', ')+_t(' fali kapacitet silosa, prvo nalepi stranicu Capacity'));
   if(bad.length)warns.push(_t('red nije potpun za sela ')+bad.join(', '));
   return n?_t('neto bilans žita za ')+n+_t(' sela'):'';}
  function pageKind(){var c={ov_wh:0,ov_stock:0,ov_train:0,ov_cp:0,ov_cap:0,ov_prod:0};
@@ -1422,7 +1424,7 @@ function CATS(){return [['army',_t('Obuka vojske'),_t('Obuka jedinica u kasarni,
  ['upg',_t('Kovačnica i akademija'),_t('Kovačnica, akademija, unapređenja jedinica i istraživanja.')],
  ['def',_t('Odbrana'),_t('Zidovi, bolnica, zamke.')],
  ['exp',_t('Širenje'),_t('Rezidencija, palata, naseljenici i nova sela.')]];}
-function TRIBES(){return [['romans',_t('Rimljani')],['gaul',_t('Galci')],['teutons',_t('Teutonci')],['egyptians',_t('Egipćani')],['huns',_t('Huni')]];}
+function TRIBES(){return [['romans',_t('Rimljani')],['gaul',_t('Gali')],['teutons',_t('Teutonci')],['egyptians',_t('Egipćani')],['huns',_t('Huni')]];}
 function prioList(){var p=Array.isArray(S.settings.prio)?S.settings.prio.filter(function(k,i,a){return PRIO0.indexOf(k)>=0&&a.indexOf(k)===i;}):[];PRIO0.forEach(function(k){if(p.indexOf(k)<0)p.push(k);});return p;}
 function catName(k){var c=CATS().filter(function(x){return x[0]===k;})[0];return c?c[1]:k;}
 function catRank(k){return prioList().indexOf(k);}
@@ -1819,7 +1821,7 @@ function actHTML(a,first){
  if(a.k==='train')return _t('<li><span class="tag t">Obuka</span>Dodaj <b>')+a.n+' × '+esc(un(a.line.unit)||dn(a.line.building))+_t('</b> u selu <b>')+a.id+_t('</b> <i>(red traje do ')+dtf(a.ends)+')</i>'+c(a.cost)+lack(a.cost)+'</li>';
  if(a.k==='npc')return _t('<li><span class="tag n">NPC</span>Selo <b>')+a.id+_t('</b>: zameni žito za oko <b>')+fmt(Math.round(a.amt[0]/100)*100)+_t('</b> drveta, <b>')+fmt(Math.round(a.amt[1]/100)*100)+_t('</b> gline i <b>')+fmt(Math.round(a.amt[2]/100)*100)+_t('</b> gvožđa <i>(do sledećeg termina)</i></li>');
  if(a.k==='send'){var mv=a.mv,parts=[];mv.amt.forEach(function(x,i){if(x>0)parts.push('<b>'+fmt(x)+'</b> '+RN[i]);});
-  return _t('<li><span class="tag s">Pošalji</span>Iz <b>')+mv.from+'</b> u <b>'+mv.to+'</b>: '+parts.join(', ')+_t(' <i>(stiže za ')+mv.mins+' min'+(mv.due!=null?_t(', treba do ')+dtf(mv.due):'')+_t(')</i><span class="cost">jednokratno, ')+mv.merch+_t(' trgovaca</span></li>');}
+  return _t('<li><span class="tag s">Pošalji</span>Iz <b>')+mv.from+_t('</b> u <b>')+mv.to+'</b>: '+parts.join(', ')+_t(' <i>(stiže za ')+mv.mins+' min'+(mv.due!=null?_t(', treba do ')+dtf(mv.due):'')+_t(')</i><span class="cost">jednokratno, ')+mv.merch+_t(' trgovaca</span></li>');}
  return '';}
 var satV='',satAll=false;try{satV=localStorage.getItem('trv-satv')||'';}catch(e0){}
 function tmap(){var m={};S.tasks.forEach(function(x){m[x.k]=x;});return m;}
@@ -2119,7 +2121,7 @@ function show(name,force){if(!VIEWS[name])name='pregled';var prev=view,y0=window
  var el=$('#v-'+name);if(force||dirty[name]!==false||!el.innerHTML){el.innerHTML=VIEWS[name]();dirty[name]=false;if(name==='stanje')ids().forEach(patchHints);if(name==='ciljevi')gprev();if(prev===name&&y0>0)window.scrollTo(0,y0);}
  var ic=ids().length,pc=$('#plusTop');if(pc)pc.checked=!!S.settings.plus;
  $('#meta').textContent=ic?ic+_t(' sela · ')+(S.settings.plus?_t('Plus uključen'):_t('bez Plusa'))+_t(' · plan ')+(focusG()?_t('samo fokus'):S.settings.planMode==='after'?_t('posle ciljeva'):_t('za sada')):_t('Nema unetih sela');}
-function applyStatic(){document.documentElement.lang=LANG;
+function applyStatic(){document.documentElement.lang=LANG;document.title=_t('Travian rute i satnica');
  $$('[data-sr]').forEach(function(e){e.textContent=_t(e.getAttribute('data-sr'));});
  var nv=$('#nav');if(nv)nv.setAttribute('aria-label',_t(nv.getAttribute('data-sra')));
  $$('#lang button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.l===LANG?'true':'false');});}
@@ -2267,6 +2269,6 @@ route();
 })();
 })();
 </script>
-<p id="legal" style="margin:24px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--mut,#666)">Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču. / Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser.</p>
+<p id="legal" style="margin:24px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--mut,#666)">Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser. / Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču.</p>
 </body>
 </html>

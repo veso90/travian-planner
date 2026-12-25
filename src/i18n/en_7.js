@@ -22,7 +22,7 @@ module.exports=[
 [`Širenje`,`Expansion`],
 [`Rezidencija, palata, naseljenici i nova sela.`,`Residence, palace, settlers and new villages.`],
 [`Rimljani`,`Romans`],
-[`Galci`,`Gauls`],
+[`Gali`,`Gauls`],
 [`Teutonci`,`Teutons`],
 [`Egipćani`,`Egyptians`],
 [`Huni`,`Huns`],

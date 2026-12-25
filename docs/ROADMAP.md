@@ -39,7 +39,7 @@ Ostaje:
 
 ### 3. Nazivi i prevod
 
-- Proveriti u igri na srpskom jeziku: opština (Town Hall), šumar, glinokop, pojilo, zamkar, kovačnica, nazive naroda (Galci ili Gali, Teutonci ili Germani).
+- Proveriti u igri na srpskom jeziku: opština (Town Hall), šumar, glinokop, pojilo, zamkar, kovačnica, naziv naroda (Teutonci ili Germani; Gali su već usvojeni).
 - Odlučiti o izrazu „sirovine“ umesto „resursi“. Srpski izvori igre koriste „sirovine“, planer koristi „resursi“. Zamena traži ručni prolaz zbog padeža.
 - Engleski nazivi zgrada prema zvaničnoj bazi znanja igre (ispravljeno za tri naziva sa greškom u kucanju).
 - Help centar igre nema srpsku verziju, pa zvaničan izvor za srpski jezik je sama igra.

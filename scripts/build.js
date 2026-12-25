@@ -35,11 +35,16 @@ let rest = app, head = '';
 const lead = /^\s*(<title>[\s\S]*?<\/title>|<meta\b[^>]*>|<link\b[^>]*>|<style>[\s\S]*?<\/style>)/;
 for (let mm; (mm = rest.match(lead));) { head += mm[1] + '\n'; rest = rest.slice(mm[0].length); }
 head = head.split('\n').filter(l => !/<meta name="claude:/.test(l)).join('\n');
-const DESC = 'Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat. / Trade route, training, celebration and build planner for Travian Legends. Unofficial tool.';
+const DESC = 'Trade route, training, celebration and build planner for Travian Legends. Unofficial tool. / Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat.';
 const FOOT = '<p id="legal" style="margin:24px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--mut,#666)">' +
-  'Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču. / ' +
-  'Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser.</p>';
-const pub = '<!doctype html>\n<html lang="sr">\n<head>\n<meta charset="utf-8">\n' +
+  'Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser. / ' +
+  'Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču.</p>';
+// javni sajt se otvara na engleskom (ko je ručno izabrao jezik, zadržava svoj izbor u pregledaču)
+const LANG_SRC = "var LANG='sr',TR={}", TITLE_SRC = 'function applyStatic(){document.documentElement.lang=LANG;';
+if (rest.split(LANG_SRC).length !== 2 || rest.split(TITLE_SRC).length !== 2) { console.error('javni sajt: ne nalazim mesto za podrazumevani jezik'); process.exit(1); }
+rest = rest.replace(LANG_SRC, "var LANG='en',TR={}").replace(TITLE_SRC, TITLE_SRC + "document.title=_t('Travian rute i satnica');");
+head = head.replace('<title>Travian rute i satnica</title>', '<title>Travian routes and schedule</title>');
+const pub = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
   '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' +
   '<meta name="description" content="' + DESC + '">\n<meta name="robots" content="noindex,nofollow">\n' +
   '<style>' + RESET + '</style>\n' + head + '</head>\n<body>\n' + rest.replace(/\s+$/, '') + '\n' + FOOT + '\n</body>\n</html>\n';
