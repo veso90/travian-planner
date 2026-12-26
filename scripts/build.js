@@ -29,33 +29,7 @@ const RESET = ':root{color-scheme:light;box-sizing:border-box;padding-top:env(sa
   'html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}' +
   'img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}';
 
-// 2) javni sajt
-// Vodeće head elemente (title, meta, link, style) premeštamo u <head>, ostalo ide u <body>.
-let rest = app, head = '';
-const lead = /^\s*(<title>[\s\S]*?<\/title>|<meta\b[^>]*>|<link\b[^>]*>|<style>[\s\S]*?<\/style>)/;
-for (let mm; (mm = rest.match(lead));) { head += mm[1] + '\n'; rest = rest.slice(mm[0].length); }
-head = head.split('\n').filter(l => !/<meta name="claude:/.test(l)).join('\n');
-const DESC = 'Trade route, training, celebration and build planner for Travian Legends. Unofficial tool. / Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat.';
-const FOOT = '<p id="legal" style="margin:24px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--mut,#666)">' +
-  'Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser. / ' +
-  'Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču. / ' +
-  '<a href="/guide" style="color:inherit">User guide (English)</a></p>';
-// javni sajt se otvara na engleskom (ko je ručno izabrao jezik, zadržava svoj izbor u pregledaču)
-const LANG_SRC = "var LANG='sr',TR={}", TITLE_SRC = 'function applyStatic(){document.documentElement.lang=LANG;';
-if (rest.split(LANG_SRC).length !== 2 || rest.split(TITLE_SRC).length !== 2) { console.error('javni sajt: ne nalazim mesto za podrazumevani jezik'); process.exit(1); }
-rest = rest.replace(LANG_SRC, "var LANG='en',TR={}").replace(TITLE_SRC, TITLE_SRC + "document.title=_t('Travian rute i satnica');");
-head = head.replace('<title>Travian rute i satnica</title>', '<title>Travian routes and schedule</title>');
-const pub = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
-  '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' +
-  '<meta name="description" content="' + DESC + '">\n<meta name="robots" content="noindex,nofollow">\n' +
-  '<style>' + RESET + '</style>\n' + head + '</head>\n<body>\n' + rest.replace(/\s+$/, '') + '\n' + FOOT + '\n</body>\n</html>\n';
-
-// 3) verzija za claude.ai aplikaciju (artifact): skelet + sadržaj
-const art = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>' +
-  RESET + '</style></head><body>\n' + app.replace(/\s+$/, '') + '\n</body></html>';
-fs.writeFileSync(path.join(buildDir, 'artifact', 'index.html'), art);
-
-// 4) uputstvo za testere: docs/USER_GUIDE.md -> public/guide.html (samo engleski)
+// 2) uputstvo za testere: docs/USER_GUIDE.md -> public/guide.html (samo engleski)
 function mdToHtml(md) {
   const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const inl = t => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
@@ -101,14 +75,61 @@ const GUIDE_CSS = ':root{--bg:#fff;--fg:#1d2330;--mut:#5a6272;--line:#d9dde5;--a
   'p,li{max-width:70ch}a{color:var(--acc)}.top{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mut)}' +
   '.tw{overflow-x:auto;margin:12px 0}table{border-collapse:collapse;font-size:14px;min-width:100%}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}' +
   'th{background:var(--soft)}li{margin:4px 0}.foot{margin-top:40px;font-size:13px;color:var(--mut)}';
+const GUIDE = mdToHtml(fs.readFileSync(path.join(root, 'docs', 'USER_GUIDE.md'), 'utf8'));
 function guideHtml() {
-  const md = fs.readFileSync(path.join(root, 'docs', 'USER_GUIDE.md'), 'utf8'), g = mdToHtml(md);
+  const g = GUIDE;
   return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' +
     '<title>' + g.title.replace(/&/g, '&amp;') + '</title>\n<meta name="robots" content="noindex,nofollow">\n<style>' + GUIDE_CSS + '</style>\n</head>\n<body>\n<main>\n' +
     '<div class="top"><a href="/">Open the planner</a><span>Unofficial tool, not affiliated with Travian Games GmbH.</span></div>\n' +
     g.body + '\n<p class="foot">This guide is available in English only.</p>\n</main>\n</body>\n</html>\n';
 }
 const guide = guideHtml(), guidePath = path.join(root, 'public', 'guide.html');
+
+// 3) javni sajt
+// Vodeće head elemente (title, meta, link, style) premeštamo u <head>, ostalo ide u <body>.
+let rest = app, head = '';
+const lead = /^\s*(<title>[\s\S]*?<\/title>|<meta\b[^>]*>|<link\b[^>]*>|<style>[\s\S]*?<\/style>)/;
+for (let mm; (mm = rest.match(lead));) { head += mm[1] + '\n'; rest = rest.slice(mm[0].length); }
+head = head.split('\n').filter(l => !/<meta name="claude:/.test(l)).join('\n');
+const DESC = 'Trade route, training, celebration and build planner for Travian Legends. Unofficial tool. / Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat.';
+const FOOT = '<p id="legal" style="margin:24px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--mut,#666)">' +
+  'Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser. / ' +
+  'Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču. / ' +
+  '<a href="#uputstvo" style="color:inherit" onclick="setTimeout(function(){window.scrollTo(0,0)},0)">User guide (English)</a></p>';
+// javni sajt se otvara na engleskom (ko je ručno izabrao jezik, zadržava svoj izbor u pregledaču)
+const LANG_SRC = "var LANG='sr',TR={}", TITLE_SRC = 'function applyStatic(){document.documentElement.lang=LANG;';
+if (rest.split(LANG_SRC).length !== 2 || rest.split(TITLE_SRC).length !== 2) { console.error('javni sajt: ne nalazim mesto za podrazumevani jezik'); process.exit(1); }
+rest = rest.replace(LANG_SRC, "var LANG='en',TR={}").replace(TITLE_SRC, TITLE_SRC + "document.title=_t('Travian rute i satnica');");
+head = head.replace('<title>Travian rute i satnica</title>', '<title>Travian routes and schedule</title>');
+// kartica „User guide“ u navigaciji (samo javni sajt; verzija za claude.ai aplikaciju je ne dobija)
+const GUIDE_BODY = GUIDE.body.replace(/<h3 id="[^"]*"/g, '<h4').replace(/<\/h3>/g, '</h4>')
+  .replace(/<h2 id="[^"]*"/g, '<h3').replace(/<\/h2>/g, '</h3>').replace(/<h1 id="[^"]*"/g, '<h2').replace(/<\/h1>/g, '</h2>');
+const GUIDE_TOP = '<p class="mut">This guide is available in English only. <a href="/guide">Open it as a separate page</a> (handy for sharing).</p>';
+const pubSwaps = [
+  ['\n </nav>', '<a href="#uputstvo" data-n="uputstvo" id="navGuide">User guide</a>\n </nav>'],
+  ['<section id="v-podesavanja" data-v="podesavanja" hidden></section>', '<section id="v-podesavanja" data-v="podesavanja" hidden></section>\n  <section id="v-uputstvo" data-v="uputstvo" hidden></section>'],
+  ['var VIEWS={pregled:vPregled,satnica:vSatnica,rute:vRute,stanje:vStanje,ciljevi:vCiljevi,izgradnja:vIzgradnja,podesavanja:vPodes};',
+   'var GUIDE_HTML=' + JSON.stringify(GUIDE_TOP + GUIDE_BODY).replace(/</g, '\\u003c') + ';function vGuide(){return \'<div class="card guide">\'+GUIDE_HTML+\'</div>\';}\n' +
+   'var VIEWS={pregled:vPregled,satnica:vSatnica,rute:vRute,stanje:vStanje,ciljevi:vCiljevi,izgradnja:vIzgradnja,podesavanja:vPodes,uputstvo:vGuide};'],
+];
+for (const [a, b] of pubSwaps) {
+  if (rest.split(a).length !== 2) { console.error('javni sajt: ne nalazim mesto za karticu uputstva:', a.slice(0, 50)); process.exit(1); }
+  rest = rest.replace(a, () => b);
+}
+head += '<style>.guide{padding:12px 16px 16px}.guide h2{font-size:22px;margin:4px 0 6px}.guide h3{font-size:18px;margin:22px 0 6px;padding-top:12px;border-top:1px solid var(--line)}' +
+  '.guide h4{font-family:var(--disp);font-weight:400;font-size:16px;margin:14px 0 4px}.guide p,.guide li{max-width:70ch}.guide li{margin:3px 0}.guide ul,.guide ol{padding-left:22px;margin:6px 0}' +
+  '.guide .tw{overflow-x:auto;margin:10px 0}.guide table{min-width:100%;width:auto}.guide a{color:var(--fg)}</style>\n';
+const m2 = rest.match(/<script>\n([\s\S]*?)<\/script>/);
+try { new Function(m2[1]); } catch (e) { console.error('Sintaksna greška u skripti javnog sajta:', e.message); process.exit(1); }
+const pub = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' +
+  '<meta name="description" content="' + DESC + '">\n<meta name="robots" content="noindex,nofollow">\n' +
+  '<style>' + RESET + '</style>\n' + head + '</head>\n<body>\n' + rest.replace(/\s+$/, '') + '\n' + FOOT + '\n</body>\n</html>\n';
+
+// 4) verzija za claude.ai aplikaciju (artifact): skelet + sadržaj
+const art = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>' +
+  RESET + '</style></head><body>\n' + app.replace(/\s+$/, '') + '\n</body></html>';
+fs.writeFileSync(path.join(buildDir, 'artifact', 'index.html'), art);
 
 const pubPath = path.join(root, 'public', 'index.html');
 if (check) {
