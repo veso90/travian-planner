@@ -19,6 +19,8 @@ Redosled je predlog. Stavke se premeštaju po dogovoru sa vlasnikom projekta.
 Gotovo u prvoj verziji:
 
 - Cena jedne NPC razmene je podešavanje (podrazumevano 3 zlata, po razmeni, ne po količini) i najmanja ušteda koja opravdava razmenu (podrazumevano 2 sata).
+- Režim fokusa računa ukupan trošak cilja (zbir svih sirovina): sela šalju sav višak drveta, gline, gvožđa i žita, a razliku rešava NPC razmena u selu cilja, bez obzira na podešavanje „NPC u ovom selu“. U kartici fokusa postoji prekidač za isključivanje NPC razmene (tada važi stari račun po sirovinama i rok).
+- Uputstvo za testere (samo engleski): `docs/USER_GUIDE.md`, objavljeno kao `/guide`.
 - Režim fokusa: tabela „Bez zlata“ prema „NPC razmena kad se isplati“ (kada je cilj gotov, koliko zlata, koliko sati se štedi, sati po zlatu) i spisak razmena sa vremenom, količinama i nivoom koji se plaća odmah posle razmene. Račun ide nivo po nivo, u vreme tvojih prijava i uz Plus red, pa se poklapa sa procenom „Sa gradnjom po nivoima“.
 - Razmene u istom trenutku se spajaju u jednu (jedna cena), ako posle spajanja ne prelaze kapacitet skladišta.
 - Kada se skladišta i silosi pune: Pregled (red „Puno za“) i upozorenja (puno za manje od 12 h, ili već puno uz procenu gubitka po satu).

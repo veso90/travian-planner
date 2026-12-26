@@ -477,6 +477,10 @@ function goalHrs(g){var d=g.deadline?new Date(g.deadline+'T23:59:00').getTime():
 /* režim fokusa: pauzira sve planirano, računa se samo jedan cilj (i žito) */
 function focusG(){var id=S.settings.focus;if(!id)return null;var g=S.goals.filter(function(x){return x.id===id;})[0];return g&&!g.done?g:null;}
 var focusOvr=null,FE=null;
+/* NPC za cilj u fokusu: podrazumevano uključen bez obzira na „NPC u ovom selu“; u kartici fokusa može da se isključi */
+function focusNpc(){return !!focusG()&&S.settings.focusNpc!==false;}
+function npcAny(id){var g=focusG();return !!g&&g.village===id&&S.settings.focusNpc!==false;}
+function npcInflow(pv){return [0,1,2,3].map(function(q){return pv?Math.max(0,pv.rates.ops[q]+pv.in[q]-pv.out[q]):0;});}
 function gH(g){return focusG()===g?(focusOvr!=null?focusOvr:Math.max(1,+S.settings.focusHrs||24)):goalHrs(g);}
 /* fokus „do završetka“: koliko cilj može da se plati kad sela šalju sve što mogu */
 function focusEst(per){var g=focusG(),V=S.villages,v=V[g.village],cost=goalCost(g),T0=0.05,now=Date.now(),r,i;
@@ -485,6 +489,8 @@ function focusEst(per){var g=focusG(),V=S.villages,v=V[g.village],cost=goalCost(
  var D=[0,1,2,3].map(function(q){return pv?Math.max(0,rate[q]-pv.short[q]):0;});
  var known=v&&v.stock.every(function(x){return x!=null;}),sa=v&&(v.stockAt||v.asOf),dh=sa?Math.max(0,Math.min(48,(now-Date.parse(sa))/36e5)):0;
  var s0=[0,1,2,3].map(function(q){if(!known)return 0;var x=v.stock[q]+v.prod[q]*dh,cap=q<3?v.cap[0]:v.cap[1];return cap?Math.min(cap,x):x;});
+ if(focusNpc()){var Dn=npcInflow(pv),keepN=S.settings.keepStock==null?2000:S.settings.keepStock,capN=v?[v.cap[0],v.cap[0],v.cap[0],v.cap[1]]:[0,0,0,0],tn=gFeas({t:0,s:s0},cost,Dn,capN,keepN,0,Infinity);
+  return {T:isFinite(tn)?(tn>0?Math.max(1,tn):720):24,eta:tn,covered:tn===0,inf:!isFinite(tn),bott:-1,D:Dn,s0:s0,cost:cost,per:[0,0,0,0],known:!!known};}
  var T=0,bott=-1,per2=[0,0,0,0];
  for(i=0;i<4;i++){if(cost[i]<=0)continue;var need=Math.max(0,cost[i]-s0[i]);if(need<=0)continue;per2[i]=D[i]>0.5?need/D[i]:Infinity;if(per2[i]>T){T=per2[i];bott=i;}}
  return {T:isFinite(T)?(T>0?Math.max(1,T):720):24,eta:T,covered:T===0,inf:!isFinite(T),bott:bott,D:D,s0:s0,cost:cost,per:per2,known:!!known};}
@@ -580,6 +586,7 @@ function focusFlow(per){var g=focusG(),V=S.villages,v=V[g.village],cost=goalCost
  ids().forEach(function(id){saved[id]=V[id].npc;V[id].npc=false;});
  try{focusOvr=T0;rates=getRates('now',per);op=optimize(rates);}finally{focusOvr=prevOvr;ids().forEach(function(id){V[id].npc=saved[id];});}
  var pv=op.vil[g.village],rate=cost.map(function(c){return c/T0;});
+ if(focusNpc())return npcInflow(pv);
  return [0,1,2,3].map(function(q){var d=pv?Math.max(0,rate[q]-pv.short[q]):0;return q===3?Math.max(d,v.prod[3]>0?v.prod[3]:0):d;});}
 function stockNow(v){var sa=v.stockAt||v.asOf,dh=sa?Math.max(0,Math.min(48,(Date.now()-Date.parse(sa))/36e5)):0;
  return [0,1,2,3].map(function(q){var x=(v.stock[q]||0)+v.prod[q]*dh,cap=q<3?v.cap[0]:v.cap[1];return cap?Math.min(cap,x):x;});}
@@ -591,7 +598,7 @@ function goldInputs(P){var g=focusG();if(!g)return null;var v=S.villages[g.villa
  return {g:g,v:v,D:focusFlow(P.per||celebPerDay()),s0:stockNow(v),cap:[v.cap[0],v.cap[0],v.cap[0],v.cap[1]],keep:st.keepStock==null?2000:st.keepStock,
   price:st.npcGold==null?3:+st.npcGold,minSave:st.npcMinSave==null?2:+st.npcMinSave,steps:steps,lane0:end0,rdP:be.length>=2?be[be.length-2]:0,more:more,
   CT:checkTimes(now,+st.bhorizon||21).map(function(x){return (x-now)/36e5;}),plusEnd:st.plus?(st.plusUntil?(Date.parse(st.plusUntil)-now)/36e5:Infinity):0};}
-function goldPlan(P){if(P.gold!==undefined)return P.gold;var I=goldInputs(P),G=null;
+function goldPlan(P){if(P.gold!==undefined)return P.gold;if(!focusNpc()){P.gold=null;return null;}var I=goldInputs(P),G=null;
  if(I&&!I.err&&I.steps.length){G={I:I,none:goldSim(I,'none'),auto:goldSim(I,'auto')};}
  else if(I&&I.err)G={err:I.err,village:I.village};
  P.gold=G;return G;}
@@ -783,25 +790,27 @@ function solveR(r,sup,dem,flows){
  var a=sup.length,b=dem.length,N=a+b+3,T=N-1,E=[],g=[],arcs=[],i,j;for(i=0;i<N;i++)g.push([]);
  function add(u,v,cap,cost){g[u].push(E.length);E.push({v:v,cap:cap,cost:cost});g[v].push(E.length);E.push({v:u,cap:0,cost:-cost});}
  sup.forEach(function(s,ii){add(0,2+ii,s.amt,0);});add(0,1,1e9,0);var need=0;
- dem.forEach(function(d,jj){add(1,2+a+jj,1e9,d.alt);add(2+a+jj,T,d.amt,0);need+=d.amt;sup.forEach(function(s,ii){if(s.id!==d.id){arcs.push({id:E.length,i:ii,j:jj});add(2+ii,2+a+jj,1e9,vdist(s.id,d.id)+0.01);}});});
+ dem.forEach(function(d,jj){add(1,2+a+jj,1e9,d.alt);add(2+a+jj,T,d.amt,0);need+=d.amt;sup.forEach(function(s,ii){if(s.id!==d.id){arcs.push({id:E.length,i:ii,j:jj});add(2+ii,2+a+jj,1e9,vdist(s.id,d.id)+0.01+(s.pen||0));}});});
  var flow=0;
  while(flow<need-1e-9){
   var dd=[],inq=[],pv=[];for(i=0;i<N;i++){dd.push(Infinity);inq.push(false);pv.push(-1);}dd[0]=0;var q=[0];
   while(q.length){var u=q.shift();inq[u]=false;for(var x=0;x<g[u].length;x++){var e=E[g[u][x]];if(e.cap>1e-9&&dd[u]+e.cost<dd[e.v]-1e-9){dd[e.v]=dd[u]+e.cost;pv[e.v]=g[u][x];if(!inq[e.v]){inq[e.v]=true;q.push(e.v);}}}}
   if(dd[T]===Infinity)break;var f=need-flow,vv=T;while(vv!==0){var id=pv[vv];f=Math.min(f,E[id].cap);vv=E[id^1].v;}
   vv=T;while(vv!==0){var id2=pv[vv];E[id2].cap-=f;E[id2^1].cap+=f;vv=E[id2^1].v;}flow+=f;}
- arcs.forEach(function(ar){var f2=E[ar.id^1].cap;if(f2>0.5)flows.push({from:sup[ar.i].id,to:dem[ar.j].id,r:r,amt:f2});});
+ arcs.forEach(function(ar){var f2=E[ar.id^1].cap;if(f2>0.5)flows.push({from:sup[ar.i].id,to:dem[ar.j].id,r:sup[ar.i].r!=null?sup[ar.i].r:r,amt:f2});});
 }
 function mkRoutes(flows,kind){var V=S.villages,st=S.settings,mg={};
  flows.forEach(function(f){var k=f.from+'>'+f.to;if(!mg[k])mg[k]={from:f.from,to:f.to,kind:kind,amt:[0,0,0,0]};mg[k].amt[f.r]+=f.amt;});
  return Object.keys(mg).map(function(k){var rt=mg[k];rt.tot=sum(rt.amt);rt.dist=vdist(rt.from,rt.to);
   var cap=V[rt.from].merchCap||500,ev=st.routeEvery,rtH=2*rt.dist/st.merchSpeed;rt.dl=rt.amt.map(function(x){return Math.round(x*ev/10)*10;});rt.dtot=sum(rt.dl);rt.trips=Math.max(1,Math.ceil(rt.dtot/cap));rt.waves=Math.max(1,Math.ceil(rtH/ev));rt.merch=rt.trips*rt.waves;rt.mins=Math.round(rt.dist/st.merchSpeed*60);return rt;})
   .sort(function(a,b){return a.to===b.to?(a.from<b.from?-1:1):(a.to<b.to?-1:1);});}
-function mkVil(list,rates,flows,eff,auto){var V=S.villages,vil={};
+function mkVil(list,rates,flows,eff,auto,fnl){var V=S.villages,vil={};
  list.forEach(function(id){var R=rates[id],inn=[0,0,0,0],out=[0,0,0,0];
   flows.forEach(function(f){if(f.to===id)inn[f.r]+=f.amt;if(f.from===id)out[f.r]+=f.amt;});
   var fin=[0,1,2,3].map(function(r){return R.ops[r]-R.goal[r]+inn[r]-out[r];}),npcRes=[0,0,0],used=0;
-  if(V[id].npc&&(focusG()||eff[id]!=='off')){var def=[0,1,2].map(function(r){return Math.max(0,-fin[r]);}),D=def[0]+def[1]+def[2],free=Math.max(0,fin[3]);
+  if(fnl&&npcAny(id)){var dfs=[0,1,2,3].map(function(r){return Math.max(0,-fin[r]);}),lfs=[0,1,2,3].map(function(r){return Math.max(0,fin[r]);}),DT=sum(dfs),LT=sum(lfs);
+   if(DT>0&&LT>0){used=Math.min(DT,LT);for(var r4=0;r4<4;r4++){fin[r4]+=dfs[r4]*used/DT-lfs[r4]*used/LT;if(r4<3)npcRes[r4]=dfs[r4]*used/DT;}}}
+  else if(V[id].npc&&(focusG()||eff[id]!=='off')){var def=[0,1,2].map(function(r){return Math.max(0,-fin[r]);}),D=def[0]+def[1]+def[2],free=Math.max(0,fin[3]);
    if(D>0){used=Math.min(D,free);for(var r=0;r<3;r++){npcRes[r]=def[r]*used/D;fin[r]+=npcRes[r];}fin[3]-=used;}}
   vil[id]={in:inn,out:out,net:fin,npc:npcRes,npcUsed:used,short:fin.map(function(x){return Math.max(0,-x);}),left:fin.map(function(x){return Math.max(0,x);}),eff:eff[id],auto:!!auto[id],rates:R};});
  return vil;}
@@ -841,7 +850,7 @@ function optGoals(rates,rA,A){
  var st=S.settings,V=S.villages,list=A.list,eff=A.eff,flows=[],cover=st.fixedCover==='armycel',fz=!!focusG();
  var gv=function(id){return fz?1:(V[id].give==null?100:V[id].give)/100;};
  var can=function(id,k){return fz||eff[id]==='both'||eff[id]===k;};
- var defs={},supl={};
+ var defs={},supl={},anyN={},anyT={};
  list.forEach(function(id){var R=rates[id],net=A.vil[id].net,cons=[],loc=[0,0,0,0],res=[0,0,0,0],r;
   if(!cover&&sum(R.cel)>0.5)cons.push({ord:100+catRank('celeb'),rate:R.cel});
   actGoals(st.planMode).forEach(function(g){if(g.village!==id)return;var cost=goalCost(g),h=gH(g);cons.push({ord:gTier(g)*100+catRank(catOf(g)),rate:cost.map(function(x){return x/h;})});});
@@ -851,20 +860,26 @@ function optGoals(rates,rA,A){
   for(r=0;r<4;r++){var local=Math.max(0,net[r]);
    cons.forEach(function(c){var need=c.rate[r];if(!(need>0.5))return;var take=Math.min(local,need);local-=take;var d=need-take;if(d>0.5)defs[id][r].push({ord:c.ord,amt:d});});
    loc[r]=local;res[r]=(1-gv(id))*Math.max(0,rA[id].ops[r]-ct[r]);}
-  if(V[id].npc&&(fz||eff[id]!=='off')){var avail=Math.max(0,loc[3]-res[3]),ent=[];for(r=0;r<3;r++)defs[id][r].forEach(function(e){ent.push(e);});
+  if(npcAny(id)){var dsum=0,lsum=0;anyT[id]=[0,0,0,0];
+   for(r=0;r<4;r++){var dr=0;defs[id][r].forEach(function(e){dr+=e.amt;});dsum+=dr;lsum+=loc[r];if(dr>0.5)anyT[id][r]=1;}
+   anyN[id]=Math.max(0,dsum-lsum);defs[id]=[[],[],[],[]];loc=[0,0,0,0];}
+  else if(V[id].npc&&(fz||eff[id]!=='off')){var avail=Math.max(0,loc[3]-res[3]),ent=[];for(r=0;r<3;r++)defs[id][r].forEach(function(e){ent.push(e);});
    ent.sort(function(a,b){return a.ord-b.ord;});ent.forEach(function(e){var t=Math.min(e.amt,avail);e.amt-=t;avail-=t;loc[3]-=t;});}
   for(r=0;r<4;r++)supl[id][r]=can(id,'give')?Math.max(0,Math.round(loc[r]-res[r])):0;});
  for(var q=0;q<4;q++){var sup=[],dem=[];
   list.forEach(function(id){if(supl[id][q]>0)sup.push({id:id,amt:supl[id][q]});
    if(can(id,'receive'))defs[id][q].forEach(function(e){var a=Math.round(e.amt);if(a>0)dem.push({id:id,amt:a,alt:3e5-e.ord*1000});});});
   solveR(q,sup,dem,flows);}
+ Object.keys(anyN).forEach(function(gid){if(!(anyN[gid]>0.5))return;var sp=[];
+  list.forEach(function(id){if(id===gid)return;for(var q2=0;q2<4;q2++)if(supl[id][q2]>0)sp.push({id:id,r:q2,amt:supl[id][q2],pen:anyT[gid][q2]?0:1000});});
+  solveR(0,sp,[{id:gid,amt:Math.round(anyN[gid]),alt:3e5}],flows);});
  return {flows:pruneF(flows)};}
 function optimize(rates){
  var st=S.settings,V=S.villages,ev=+st.routeEvery||1,rA=fixedRates(rates),given=null;
  if(st.fixedMode==='mine'){given=[];S.routes.forEach(function(r){if(rk(r)!=='fixed'||r.from===r.to||!V[r.from]||!V[r.to])return;for(var q=(focusG()?3:0);q<4;q++){var a=(+r.amt[q]||0)/ev;if(a>0)given.push({from:r.from,to:r.to,r:q,amt:a});}});}
  var A=optLayer(rA,given),B=optGoals(rates,rA,A),all=A.flows.concat(B.flows);
  var rf=mkRoutes(A.flows,'fixed'),rg=mkRoutes(B.flows,'goal');
- return {routes:rf.concat(rg),vil:mkVil(A.list,rates,all,A.eff,A.auto),eff:A.eff,auto:A.auto,nFixed:rf.length,nGoal:rg.length,fixedMode:st.fixedMode==='mine'?'mine':'calc'};
+ return {routes:rf.concat(rg),vil:mkVil(A.list,rates,all,A.eff,A.auto,true),eff:A.eff,auto:A.auto,nFixed:rf.length,nGoal:rg.length,fixedMode:st.fixedMode==='mine'?'mine':'calc'};
 }
 
 /* ---------- korekcija prema zalihama ---------- */
@@ -884,7 +899,7 @@ function rebalance(P){
  R.n=list.length;if(!list.length)return R;
  var evs=P.sim.events.filter(function(e){return e.t<=now+H;}),keep=st.keepStock==null?2000:st.keepStock;
  var dist=function(a,b){return Math.hypot(V[a].x-V[b].x,V[a].y-V[b].y);};
- var need={},spare={};
+ var need={},spare={},nn={};
  list.forEach(function(id){
   var v=V[id],pv=P.vil[id],ra=pv.rates,sa=v.stockAt||v.asOf,dh=sa?Math.max(0,Math.min(48,(now-Date.parse(sa))/36e5)):0;
   var inc=[0,1,2,3].map(function(r){return ra.prod[r]+pv.in[r]-pv.out[r]-ra.goal[r]-ra.cel[r];});
@@ -904,6 +919,8 @@ function rebalance(P){
   var fz=!!focusG(),gv=fz?1:(v.give==null?100:v.give)/100,eff=pv.eff,ef=fz?'both':eff;
   need[id]=[0,1,2,3].map(function(q){return (ef==='both'||ef==='receive')&&mn[q]<0?Math.ceil(-mn[q]/100)*100:0;});
   spare[id]=[0,1,2,3].map(function(q){var x=mn[q]-(fz&&q<3?0:keep);return (ef==='both'||ef==='give')&&x>0?Math.floor(x*gv/100)*100:0;});
+  if(npcAny(id)){var dN=0,sN=0,tp=[0,0,0,0];for(var q3=0;q3<4;q3++){dN+=need[id][q3];if(need[id][q3]>0)tp[q3]=1;sN+=Math.max(0,mn[q3]-(q3<3?0:keep));}
+   nn[id]={tot:Math.max(0,Math.ceil((dN-sN)/100)*100),types:tp};need[id]=[0,0,0,0];spare[id]=[0,0,0,0];}
   R.tbl[id]={min:mn,due:due,eff:eff};});
  var mg={},free={};
  list.forEach(function(id){var have=V[id].merchants,cp=V[id].merchCap||500,used=(P.merchNeed&&P.merchNeed[id])||0;free[id]=have?Math.max(0,have-used)*cp:1e12;});
@@ -913,10 +930,14 @@ function rebalance(P){
  net.add(0,1,1e9,0);
  list.forEach(function(id){for(var q=0;q<4;q++)if(need[id][q]>0){var d=nid++;net.add(1,d,1e9,1e6);net.add(d,2,need[id][q],0);tot+=need[id][q];
   list.forEach(function(i2){if(i2!==id&&srn[i2+'|'+q]!=null)arcs.push({e:net.add(srn[i2+'|'+q],d,1e9,dist(i2,id)+0.01),from:i2,to:id,r:q});});}});
+ Object.keys(nn).forEach(function(id){var t=nn[id];if(!(t.tot>0))return;var d=nid++;net.add(1,d,1e9,1e6);net.add(d,2,t.tot,0);tot+=t.tot;
+  list.forEach(function(i2){if(i2===id)return;for(var q=0;q<4;q++)if(srn[i2+'|'+q]!=null)arcs.push({e:net.add(srn[i2+'|'+q],d,1e9,dist(i2,id)+0.01+(t.types[q]?0:1000)),from:i2,to:id,r:q});});});
  net.run(0,2,tot);
  var got={};
  arcs.forEach(function(ar){var amt=Math.round(net.flow(ar.e)/100)*100;if(amt<=0)return;var k=ar.from+'>'+ar.to;if(!mg[k])mg[k]={from:ar.from,to:ar.to,amt:[0,0,0,0]};mg[k].amt[ar.r]+=amt;got[ar.to+'|'+ar.r]=(got[ar.to+'|'+ar.r]||0)+amt;});
  list.forEach(function(id){for(var q=0;q<4;q++)if(need[id][q]>0){var rest=need[id][q]-(got[id+'|'+q]||0);if(rest>=100){var sp=0;list.forEach(function(i3){if(i3!==id)sp+=spare[i3][q];});R.unmet.push({id:id,r:q,amt:rest,merch:sp>=rest});}}});
+ Object.keys(nn).forEach(function(id){var t=nn[id];if(!(t.tot>0))return;var gt=0,q;for(q=0;q<4;q++)gt+=got[id+'|'+q]||0;var rest=t.tot-gt;
+  if(rest>=100){var sp2=0;list.forEach(function(i3){if(i3!==id)for(var q4=0;q4<4;q4++)sp2+=spare[i3][q4];});R.unmet.push({id:id,r:-1,amt:rest,merch:sp2>=rest});}});
  var sendM={};
  R.moves=Object.keys(mg).map(function(k){var m=mg[k],cap=V[m.from].merchCap||500;m.tot=sum(m.amt);m.dist=dist(m.from,m.to);m.mins=Math.round(m.dist/st.merchSpeed*60);m.merch=Math.ceil(m.tot/cap);
   var du=null;for(var q=0;q<4;q++)if(m.amt[q]>0&&R.tbl[m.to].due[q]!=null&&(du==null||R.tbl[m.to].due[q]<du))du=R.tbl[m.to].due[q];
@@ -930,7 +951,7 @@ var planAt=Date.now(),optFlash=false;
 function tsec(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());}
 function plan(){if(PL)return PL;var r;try{r=plan1();}finally{focusOvr=null;}return r;}
 function plan1(){planAt=Date.now();
- var t0=Date.now(),mode=S.settings.planMode,per=celebPerDay();FE=(focusG()&&S.settings.focusUntil==='done')?focusEst(per):null;focusOvr=FE?FE.T:null;
+ var t0=Date.now(),mode=S.settings.planMode,per=celebPerDay();FE=(focusG()&&(S.settings.focusUntil==='done'||focusNpc()))?focusEst(per):null;focusOvr=FE?FE.T:null;
  var rates=getRates(mode,per),op=optimize(rates),P=op;
  P.per=per;P.mode=mode;P.fest=FE;P.kp=kpOf(per);P.kpOff=kpOf(celebPerDay(false));P.kpOn=kpOf(celebPerDay(true));
  var need={};P.routes.forEach(function(r){need[r.from]=(need[r.from]||0)+r.merch;});P.merchNeed=need;
@@ -941,7 +962,7 @@ function plan1(){planAt=Date.now();
  P.goal={};S.goals.forEach(function(g){if(g.done)return;var v=P.vil[g.village],cost=goalCost(g);if(focusG()&&g!==focusG()){P.goal[g.id]={cost:cost,hrs:goalHrs(g),rate:[0,0,0,0],cov:0,eta:Infinity,paused:true};return;}var h=gH(g),rate=cost.map(function(c){return c/h;}),tot=sum(rate),gs=0;
   if(v&&tot>0){for(var r=0;r<4;r++)gs+=Math.min(rate[r],v.short[r]);}var cov=tot>0?Math.max(0,1-gs/tot):1;if(FE&&!FE.inf&&focusG()===g)cov=1;P.goal[g.id]={cost:cost,hrs:h,rate:rate,cov:cov,eta:cov>0?h/cov:Infinity};});
  P.sim=simulate(t0,S.settings.horizon,{pause:!!focusG()});
- P.sim.events.forEach(function(e){e.acts=e.acts||[];Object.keys(P.vil).forEach(function(id){var v=P.vil[id];if(v.npcUsed>5||sum(v.npc)>5){e.acts.push({k:'npc',id:id,amt:v.npc.map(function(x){return x*e.gapH;})});}});});
+ P.sim.events.forEach(function(e){e.acts=e.acts||[];Object.keys(P.vil).forEach(function(id){var v=P.vil[id];if((v.npcUsed>5||sum(v.npc)>5)&&!npcAny(id)){e.acts.push({k:'npc',id:id,amt:v.npc.map(function(x){return x*e.gapH;})});}});});
  P.rb=rebalance(P);if(P.sim.events[0])P.rb.moves.forEach(function(mv){P.sim.events[0].acts.push({k:'send',id:mv.from,mv:mv});});
  P.fill=fillFc(P);P.alerts=alerts(P);PL=P;return P;}
 function alerts(P){var A=[],V=S.villages,now=Date.now();
@@ -954,7 +975,7 @@ function alerts(P){var A=[],V=S.villages,now=Date.now();
   var need=P.merchNeed[i]||0,have=V[i].merchants;if(have&&need>have)A.push({l:'warn',t:'Selo '+i+': za rute treba '+need+' trgovaca, a ima '+have+'. Podigni pijacu ili smanji rute.'});});
  ids().forEach(function(i){var v=V[i],pv=P.vil[i];if(!pv||!v.stock.every(function(x){return x!=null;}))return;
   var sn=stockNow(v);
-  for(var r=0;r<4;r++){var n=pv.net[r];if(n<-1&&sn[r]/-n<12)A.push({l:'warn',t:'Selo '+i+': '+RN[r]+' će se potrošiti za '+hdur(sn[r]/-n)+'.'});}});
+  for(var r=0;r<4;r++){var n=pv.net[r];if(n<-1&&sn[r]/-n<12&&!npcAny(i))A.push({l:'warn',t:'Selo '+i+': '+RN[r]+' će se potrošiti za '+hdur(sn[r]/-n)+'.'});}});
  (P.fill||[]).forEach(function(x){if(x.full)A.push({l:'warn',t:'Selo '+x.id+': '+RN[x.r]+', '+(x.r<3?'skladište':'silos')+' je puno, višak se gubi (oko '+fmt(x.rate)+' po satu).'});
   else if(x.h<12)A.push({l:'warn',t:'Selo '+x.id+': '+RN[x.r]+' puni skladište za '+hdur(x.h)+'.'});});
  var e0=P.sim.events[0];if(e0)e0.acts.forEach(function(a){if(a.k==='train'){var v=V[a.id];for(var r=0;r<4;r++){var cap=r<3?v.cap[0]:v.cap[1];if(cap&&a.cost[r]>cap){A.push({l:'warn',t:'Selo '+a.id+': red obuke od '+a.n+' × '+un(a.line.unit)+' traži '+fmt(a.cost[r])+' '+RN[r]+', a skladište prima '+fmt(cap)+'.'});break;}}}});
@@ -962,7 +983,7 @@ var spare=0,grow=0;Object.keys(P.vil).forEach(function(id){var pv=P.vil[id];if(p
  if(grow>0){var days=spare/grow;A.push({l:days<14?'warn':'info',t:'Obuka svakog dana povećava potrošnju žita za oko '+fmt(grow)+' po satu. Ukupan višak žita u selima koja učestvuju (oko '+fmt(spare)+' po satu) traje oko '+Math.floor(days)+' dana. Plan ruta treba osvežavati.'});}
  if(P.rb){var rb=P.rb;
   if(rb.moves.length){var lt=rb.moves.filter(function(m){return m.late;}).length;A.push({l:'warn',t:'Prema zalihama treba jednokratno poslati '+rb.moves.length+' pošiljki (ekran Rute, Korekcija prema zalihama).'+(lt?' Kod '+lt+' će roba stići posle roka, pa taj posao sačekaj.':'')});}
-  rb.unmet.forEach(function(u){A.push({l:'bad',t:'Selo '+u.id+': u narednih '+S.settings.stockHours+' h fali '+fmt(u.amt)+' '+RN[u.r]+(u.merch?', a u drugim selima ima viška, ali nema dovoljno slobodnih trgovaca.':', a nijedno selo nema višak koji može da pošalje.')});});
+  rb.unmet.forEach(function(u){A.push({l:'bad',t:'Selo '+u.id+': u narednih '+S.settings.stockHours+' h fali '+fmt(u.amt)+' '+(u.r>=0?RN[u.r]:'sirovina (ukupno)')+(u.merch?', a u drugim selima ima viška, ali nema dovoljno slobodnih trgovaca.':', a nijedno selo nema višak koji može da pošalje.')});});
   rb.merchWarn.forEach(function(w){A.push({l:'warn',t:'Selo '+w.id+': za pošiljke treba '+w.need+' trgovaca uz '+w.used+' koji već rade na rutama, a selo ima '+w.have+'.'});});}
  var exZ=0,plZ=0;S.routes.forEach(function(r){exZ+=r.amt[3]||0;});P.routes.forEach(function(r){plZ+=r.dl[3];});
  if(exZ-plZ>500){var np=Object.keys(P.vil).filter(function(i){return V[i].npc&&P.vil[i].left[3]>100;}).map(function(i){return i+' (+'+fmt(P.vil[i].left[3])+' na sat)';});
@@ -1140,22 +1161,23 @@ function vSatnica(){var P=plan();if(!ids().length)return emptyState();var st=S.s
  return h+'</ol><p class="hint">„Urađeno“ i „Zanemari“ se pamte u bazi i važe samo za taj termin. Zanemaren zadatak se ne briše iz računa resursa. Resursi za slavlje se skidaju kad slavlje krene, a za Plus red pretpostavljam da se skidaju odmah pri stavljanju u red. Proveri to jednom u igri.</p>';}
 
 function focusEta(P){var g=focusG();if(!g)return '';var o='',fe=P.fest;
- if(fe){if(fe.covered)o+='Procena: zalihe u selu cilja već pokrivaju ceo cilj, pa rute nisu potrebne. ';else if(fe.inf)o+='Procena: cilj se ne može platiti, jer selo ne dobija '+RN[fe.bott]+'. ';
-  else o+='Procena: resursi za ceo cilj stižu za oko '+hdur(fe.eta)+' (oko '+dtf(Date.now()+fe.eta*36e5)+')'+(fe.bott>=0?', najduže se čeka '+RN[fe.bott]:'')+'. ';}
+ if(fe){if(fe.covered)o+='Procena: zalihe u selu cilja već pokrivaju ceo cilj, pa rute nisu potrebne. ';else if(fe.inf)o+=fe.bott>=0?'Procena: cilj se ne može platiti, jer selo ne dobija '+RN[fe.bott]+'. ':'Procena: cilj se ne može platiti, jer u selo ne stiže dovoljno sirovina. ';
+  else o+='Procena: resursi za ceo cilj stižu za oko '+hdur(fe.eta)+' (oko '+dtf(Date.now()+fe.eta*36e5)+')'+(fe.bott>=0?', najduže se čeka '+RN[fe.bott]:'')+(focusNpc()?', zbir svih sirovina uz NPC razmenu':'')+'. ';}
  var B=bplan(),dn=B.done[g.id];
  o+=dn?'Sa gradnjom po nivoima cilj bi bio gotov oko '+dtf(dn)+'.':'Cilj se ne završava u narednih '+(S.settings.bhorizon||21)+' dana plana.';
+ if(S.settings.focusNpc===false)o+=' NPC razmena je isključena za ovaj cilj, pa se računa bez zlata.';
  var gl=goldLine(P);if(gl)o+=' '+gl;
  return o;}
 function focusBanner(){var g=focusG();if(!g)return '';
  return '<div class="al warn" style="margin:8px 0"><b>Fokus je uključen:</b> '+esc(gbn(g))+(gSteps(g).q>1?' × '+gSteps(g).q:'')+' u selu '+g.village+'. Obuka, slavlja i ostali ciljevi su pauzirani. Rute pokrivaju samo ovaj cilj i potrošnju žita.'+' '+esc(focusEta(plan()))+' <button class="sm" data-act="focus-off">Isključi fokus</button></div>';}
 var focusPick='';
-function focusCard(P){var g=focusG(),st=S.settings,until=st.focusUntil==='done',rok='<label style="width:230px">Rok'+sel('s|_|focusUntil',[['hours','Za upisani broj sati'],['done','Do završetka (šalje se sve)']],until?'done':'hours')+'</label>',hrs=until?'':'<label style="width:160px">Završi za (sati)'+inp('s|_|focusHrs',st.focusHrs==null?24:st.focusHrs)+'</label>';
+function focusCard(P){var g=focusG(),st=S.settings,until=st.focusUntil==='done',npcC=chk('s|_|focusNpc',st.focusNpc!==false,'NPC razmena za ovaj cilj (troši zlato)'),npcOn=st.focusNpc!==false,rok='<label style="width:230px">Rok'+sel('s|_|focusUntil',[['hours','Za upisani broj sati'],['done','Do završetka (šalje se sve)']],until?'done':'hours')+'</label>',hrs=until?'':'<label style="width:160px">Završi za (sati)'+inp('s|_|focusHrs',st.focusHrs==null?24:st.focusHrs)+'</label>';
  if(g)return '<div class="card" style="border-left:5px solid var(--warn);margin-bottom:8px"><h3 style="margin-top:0">Fokus je uključen: '+esc(gbn(g))+(gSteps(g).q>1?' × '+gSteps(g).q:'')+' u selu '+g.village+'</h3>'+
-  '<p style="margin:0 0 6px">Sve ostalo je pauzirano: obuka, slavlja i ostali ciljevi. Rute se računaju samo za ovaj cilj i za pokrivanje potrošnje žita.</p><div class="row">'+rok+hrs+'<button class="pri" data-act="focus-off">Isključi fokus</button></div>'+'<p style="margin:6px 0 0">'+esc(focusEta(P))+'</p>'+goldHTML(P)+
-  '<p class="hint">Sela šalju ovom cilju sve što mogu da pošalju. Ako izabereš „Do završetka“, šalje se sve što sela mogu, a aplikacija procenjuje kad će cilj biti plaćen i gotov. Ako upišeš sate, računa se tako da cilj bude plaćen za taj broj sati (što je broj manji, to se više šalje, a najbrže je 1). Sva sela šalju 100% viška, bez obzira na ulogu (daje ili prima) i na podešeno „Daje % viška“, a zalihe drveta, gline i gvožđa u selima se šalju do kraja. Žito se šalje samo iz viška koji ostane posle potrošnje vojske. Stalne rute za obuku vojske se ne računaju dok je fokus uključen, pa ih u igri možeš da ostaviš ili obrišeš. Podešavanja „Plan za“ i „Stalne rute pokrivaju“ ne važe dok je fokus uključen. Satnica i Izgradnja takođe ne planiraju obuku i slavlja. Kad se cilj završi, fokus se sam gasi.</p></div>';
+  '<p style="margin:0 0 6px">Sve ostalo je pauzirano: obuka, slavlja i ostali ciljevi. Rute se računaju samo za ovaj cilj i za pokrivanje potrošnje žita.</p><div class="row">'+(npcOn?'':rok+hrs)+'<button class="pri" data-act="focus-off">Isključi fokus</button></div><div class="row">'+npcC+'</div>'+'<p style="margin:6px 0 0">'+esc(focusEta(P))+'</p>'+goldHTML(P)+
+  (npcOn?'<p class="hint">Računa se ukupan trošak cilja, bez obzira na vrstu sirovine: sela šalju sav svoj višak drveta, gline, gvožđa i žita (rok se tada ne podešava), a razliku koja ostane rešava NPC razmena u selu cilja. To važi bez obzira na podešavanje „NPC u ovom selu“. Ako isključiš NPC razmenu za ovaj cilj, sela šalju samo ono što cilju treba, po vrsti sirovine, a zlato se ne računa.</p>':'<p class="hint">NPC razmena je isključena za ovaj cilj: sela šalju samo ono što cilju treba, po vrsti sirovine, a zlato se ne računa. Rok podešavaš iznad.</p><p class="hint">Sela šalju ovom cilju sve što mogu da pošalju. Ako izabereš „Do završetka“, šalje se sve što sela mogu, a aplikacija procenjuje kad će cilj biti plaćen i gotov. Ako upišeš sate, računa se tako da cilj bude plaćen za taj broj sati (što je broj manji, to se više šalje, a najbrže je 1). Sva sela šalju 100% viška, bez obzira na ulogu (daje ili prima) i na podešeno „Daje % viška“, a zalihe drveta, gline i gvožđa u selima se šalju do kraja. Žito se šalje samo iz viška koji ostane posle potrošnje vojske. Stalne rute za obuku vojske se ne računaju dok je fokus uključen, pa ih u igri možeš da ostaviš ili obrišeš. Podešavanja „Plan za“ i „Stalne rute pokrivaju“ ne važe dok je fokus uključen. Satnica i Izgradnja takođe ne planiraju obuku i slavlja. Kad se cilj završi, fokus se sam gasi.</p>')+'</div>';
  var open=S.goals.filter(function(x){return !x.done;});if(focusPick&&!open.some(function(x){return x.id===focusPick;}))focusPick='';
  return '<div class="card" style="margin-bottom:8px"><h3 style="margin-top:0">Režim fokusa</h3><p class="hint" style="margin:0 0 6px">Jednim dugmetom pauziraš sve planirano (obuku, slavlja i sve ostale ciljeve). Rute se tada računaju samo za jedan cilj koji izabereš i za pokrivanje potrošnje žita.</p>'+
-  (open.length?'<div class="row"><label style="width:340px">Cilj<select id="focus-sel">'+open.map(function(x){return '<option value="'+x.id+'"'+(x.id===focusPick?' selected':'')+'>'+esc(gbn(x))+(gSteps(x).q>1?' × '+gSteps(x).q:'')+' u selu '+x.village+' (nivo '+goalLv(x)+' do '+x.to+')</option>';}).join('')+'</select></label>'+rok+hrs+'<button class="pri" data-act="focus-on">Uključi fokus</button></div>':'<p class="mut">Nema aktivnih ciljeva. Dodaj cilj na ekranu Ciljevi.</p>')+'</div>';}
+  (open.length?'<div class="row"><label style="width:340px">Cilj<select id="focus-sel">'+open.map(function(x){return '<option value="'+x.id+'"'+(x.id===focusPick?' selected':'')+'>'+esc(gbn(x))+(gSteps(x).q>1?' × '+gSteps(x).q:'')+' u selu '+x.village+' (nivo '+goalLv(x)+' do '+x.to+')</option>';}).join('')+'</select></label>'+(npcOn?'':rok+hrs)+'<button class="pri" data-act="focus-on">Uključi fokus</button></div><div class="row">'+npcC+'</div>':'<p class="mut">Nema aktivnih ciljeva. Dodaj cilj na ekranu Ciljevi.</p>')+'</div>';}
 function routeRow(r){var kd=rk(r),ex=S.routes.some(function(e){return e.from===r.from&&e.to===r.to&&rk(e)===kd;}),st={new:['nova','new'],change:['izmeni','chg'],same:['ostaje','']}[r.st];
  return '<li><input type="checkbox" data-act="rmark" data-from="'+r.from+'" data-to="'+r.to+'" data-kind="'+kd+'" aria-label="Ruta '+r.from+' u '+r.to+' je postavljena u igri"'+(ex&&r.st==='same'?' checked':'')+'><span class="rid"><b>'+r.from+' → '+r.to+'</b><br><span class="st '+st[1]+'">'+st[0]+'</span></span><div class="cg">'+cargo(dv(r))+(r.old?'<div class="hint">u igri sada: '+r.old.map(fmt).join(' / ')+(r.oldN>1?' (zbir '+r.oldN+' ruta)':'')+'</div>':'')+'</div><a class="mk" href="'+esc(rlink(r))+'" target="_blank" rel="noopener">napravi</a></li>';}
 function routeSection(P,kind,title,hint){var rs=P.routes.filter(function(r){return rk(r)===kind;}),todo=P.diff.new.concat(P.diff.change).filter(function(r){return rk(r)===kind;}),rm=P.diff.remove.filter(function(e){return rk(e)===kind;}),same=P.diff.same.filter(function(r){return rk(r)===kind;});
@@ -1190,7 +1212,7 @@ function rebHTML(P){var st=S.settings,rb=P.rb,h='<h3>Korekcija prema zalihama</h
  h+='<p class="hint">Računa se iz zaliha u bazi: koliko ima sada, šta satnica troši na obuku u narednih '+st.stockHours+' h, prosečna potrošnja za slavlja i šta stiže od proizvodnje i planiranih ruta. Višak iznad '+fmt(st.keepStock==null?2000:st.keepStock)+' po resursu ide tamo gde bi nešto nestalo. Šalješ ručno: Pijaca, Pošalji resurse.</p>';
  if(rb.moves.length)h+='<ul class="routes">'+rb.moves.map(function(m){return '<li><span></span><span class="rid"><b>'+m.from+' → '+m.to+'</b><br><span class="st chg">jednokratno</span></span><div class="cg">'+cargo(m)+'<div class="hint">stiže za '+m.mins+' min'+(m.due!=null?', treba do '+dtf(m.due):'')+(m.late?' (kasno, sačekaj taj termin)':'')+'</div></div></li>';}).join('')+'</ul>';
  else h+='<div class="al ok">Zalihe su dovoljne za sve što satnica traži u narednih '+st.stockHours+' h.</div>';
- rb.unmet.forEach(function(u){h+='<div class="al bad">Selo '+u.id+': fali '+fmt(u.amt)+' '+RN[u.r]+(u.merch?', a u drugim selima ima viška, ali nema dovoljno slobodnih trgovaca.':', a nijedno selo nema višak za to.')+'</div>';});
+ rb.unmet.forEach(function(u){h+='<div class="al bad">Selo '+u.id+': fali '+fmt(u.amt)+' '+(u.r>=0?RN[u.r]:'sirovina (ukupno)')+(u.merch?', a u drugim selima ima viška, ali nema dovoljno slobodnih trgovaca.':', a nijedno selo nema višak za to.')+'</div>';});
  h+='<h3>Najniža zaliha u narednih '+st.stockHours+' h</h3><div class="scroll"><table><tr><th>Selo</th>'+RN.map(function(n){return '<th class="r">'+n+'</th>';}).join('')+'</tr>';
  Object.keys(rb.tbl).sort().forEach(function(id){var t=rb.tbl[id];h+='<tr><td><b>'+id+'</b></td>'+t.min.map(function(x){return '<td class="r" style="color:var(--'+(x<0?'bad':'fg')+')">'+fmt(x)+'</td>';}).join('')+'</tr>';});
  return h+'</table></div><p class="hint">Najniža vrednost posle svih troškova iz satnice, pre korekcije. Crveno znači da bi nestalo.</p>';}

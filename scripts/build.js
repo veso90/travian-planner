@@ -38,7 +38,8 @@ head = head.split('\n').filter(l => !/<meta name="claude:/.test(l)).join('\n');
 const DESC = 'Trade route, training, celebration and build planner for Travian Legends. Unofficial tool. / Planer trgovačkih ruta, obuke, slavlja i izgradnje za Travian Legends. Neslužbeni alat.';
 const FOOT = '<p id="legal" style="margin:24px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--mut,#666)">' +
   'Unofficial tool, not affiliated with Travian Games GmbH. Data is stored only in this browser. / ' +
-  'Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču.</p>';
+  'Neslužbeni alat, nije povezan sa Travian Games GmbH. Podaci se čuvaju samo u ovom pregledaču. / ' +
+  '<a href="/guide" style="color:inherit">User guide (English)</a></p>';
 // javni sajt se otvara na engleskom (ko je ručno izabrao jezik, zadržava svoj izbor u pregledaču)
 const LANG_SRC = "var LANG='sr',TR={}", TITLE_SRC = 'function applyStatic(){document.documentElement.lang=LANG;';
 if (rest.split(LANG_SRC).length !== 2 || rest.split(TITLE_SRC).length !== 2) { console.error('javni sajt: ne nalazim mesto za podrazumevani jezik'); process.exit(1); }
@@ -54,12 +55,70 @@ const art = '<!doctype html><html><head><meta charset=utf8><meta name=viewport c
   RESET + '</style></head><body>\n' + app.replace(/\s+$/, '') + '\n</body></html>';
 fs.writeFileSync(path.join(buildDir, 'artifact', 'index.html'), art);
 
+// 4) uputstvo za testere: docs/USER_GUIDE.md -> public/guide.html (samo engleski)
+function mdToHtml(md) {
+  const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inl = t => esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const lines = md.replace(/\r/g, '').split('\n'), out = [];
+  let i = 0, title = '';
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    let m;
+    if ((m = l.match(/^(#{1,3}) (.*)$/))) {
+      const n = m[1].length;
+      if (n === 1) title = m[2];
+      const id = m[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      out.push('<h' + n + ' id="' + id + '">' + inl(m[2]) + '</h' + n + '>'); i++; continue;
+    }
+    if (/^\|/.test(l)) {
+      const rows = [];
+      while (i < lines.length && /^\|/.test(lines[i])) { rows.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim())); i++; }
+      const head = rows[0], body = rows.slice(2);
+      out.push('<div class="tw"><table><thead><tr>' + head.map(c => '<th>' + inl(c) + '</th>').join('') + '</tr></thead><tbody>' +
+        body.map(r => '<tr>' + r.map(c => '<td>' + inl(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>');
+      continue;
+    }
+    if (/^- /.test(l)) {
+      const it = []; while (i < lines.length && /^- /.test(lines[i])) { it.push(lines[i].slice(2)); i++; }
+      out.push('<ul>' + it.map(x => '<li>' + inl(x) + '</li>').join('') + '</ul>'); continue;
+    }
+    if (/^\d+\. /.test(l)) {
+      const it = []; while (i < lines.length && /^\d+\. /.test(lines[i])) { it.push(lines[i].replace(/^\d+\. /, '')); i++; }
+      out.push('<ol>' + it.map(x => '<li>' + inl(x) + '</li>').join('') + '</ol>'); continue;
+    }
+    const para = []; while (i < lines.length && lines[i].trim() && !/^(#{1,3} |\||- |\d+\. )/.test(lines[i])) { para.push(lines[i]); i++; }
+    out.push('<p>' + inl(para.join(' ')) + '</p>');
+  }
+  return { title, body: out.join('\n') };
+}
+const GUIDE_CSS = ':root{--bg:#fff;--fg:#1d2330;--mut:#5a6272;--line:#d9dde5;--acc:#1f5fbf;--soft:#f3f5f9}' +
+  '@media (prefers-color-scheme:dark){:root{--bg:#141821;--fg:#e6e9f0;--mut:#a0a8b8;--line:#2d3443;--acc:#7fb0ff;--soft:#1c2230;color-scheme:dark}}' +
+  'body{background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;margin:0}' +
+  'main{max-width:780px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}' +
+  'h1{font-size:28px;line-height:1.2;margin:8px 0 4px}h2{font-size:21px;margin:32px 0 8px;padding-top:8px;border-top:1px solid var(--line)}' +
+  'p,li{max-width:70ch}a{color:var(--acc)}.top{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mut)}' +
+  '.tw{overflow-x:auto;margin:12px 0}table{border-collapse:collapse;font-size:14px;min-width:100%}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}' +
+  'th{background:var(--soft)}li{margin:4px 0}.foot{margin-top:40px;font-size:13px;color:var(--mut)}';
+function guideHtml() {
+  const md = fs.readFileSync(path.join(root, 'docs', 'USER_GUIDE.md'), 'utf8'), g = mdToHtml(md);
+  return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n' +
+    '<title>' + g.title.replace(/&/g, '&amp;') + '</title>\n<meta name="robots" content="noindex,nofollow">\n<style>' + GUIDE_CSS + '</style>\n</head>\n<body>\n<main>\n' +
+    '<div class="top"><a href="/">Open the planner</a><span>Unofficial tool, not affiliated with Travian Games GmbH.</span></div>\n' +
+    g.body + '\n<p class="foot">This guide is available in English only.</p>\n</main>\n</body>\n</html>\n';
+}
+const guide = guideHtml(), guidePath = path.join(root, 'public', 'guide.html');
+
 const pubPath = path.join(root, 'public', 'index.html');
 if (check) {
   const cur = fs.existsSync(pubPath) ? fs.readFileSync(pubPath, 'utf8') : '';
   if (cur !== pub) { console.error('public/index.html NIJE usklađen sa izvorom. Pokreni: npm run build'); process.exit(1); }
-  console.log('public/index.html je usklađen sa izvorom.');
+  const curG = fs.existsSync(guidePath) ? fs.readFileSync(guidePath, 'utf8') : '';
+  if (curG !== guide) { console.error('public/guide.html NIJE usklađen sa docs/USER_GUIDE.md. Pokreni: npm run build'); process.exit(1); }
+  console.log('public/index.html i public/guide.html su usklađeni sa izvorom.');
 } else {
   fs.writeFileSync(pubPath, pub);
+  fs.writeFileSync(guidePath, guide);
   console.log('public/index.html', pub.length, 'bajtova; artifact', art.length, 'bajtova');
 }

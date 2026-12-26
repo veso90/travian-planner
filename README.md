@@ -13,16 +13,17 @@ Radi kao jedna HTML stranica. Podaci se čuvaju samo u pregledaču korisnika (lo
 | `src/i18n/en_*.js` | Engleski rečnik: tačan srpski tekst → engleski prevod |
 | `src/i18n/apply.js` | Ugrađuje rečnik u izvor i pravi `build/app.html` |
 | `scripts/build.js` | Pokreće `apply.js`, proverava sintaksu i piše `public/index.html` |
-| `public/index.html` | Gotov javni sajt. Ovo se objavljuje. |
+| `public/index.html`, `public/guide.html` | Gotov javni sajt i uputstvo. Ovo se objavljuje. |
 | `docs/ROADMAP.md` | Plan dorade (optimizacija zlata, uvoz, nazivi, izgradnja) |
+| `docs/USER_GUIDE.md` | Uputstvo za testere (samo engleski). Build ga pretvara u `public/guide.html`, link je u podnožju sajta |
 | `wrangler.jsonc` | Cloudflare: objavljuje sadržaj foldera `public/` kao statički sajt |
 
 ## Rad
 
 ```
 npm install
-npm run build   # pravi public/index.html
-npm run check   # proverava da je public/index.html usklađen sa izvorom
+npm run build   # pravi public/index.html i public/guide.html
+npm run check   # proverava da su public/index.html i public/guide.html usklađeni sa izvorom
 ```
 
 `public/index.html` se šalje u repozitorijum zajedno sa izvorom, pa Cloudflare ne mora ništa da gradi.

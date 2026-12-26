@@ -54,4 +54,10 @@ module.exports=[
 [` i `,` and `],
 [`</b> u <b>`,`</b> to <b>`],
 [`za sela `,`for villages `],
+
+[`NPC razmena za ovaj cilj (troši zlato)`,`NPC exchange for this goal (costs gold)`],
+[`Procena: cilj se ne može platiti, jer u selo ne stiže dovoljno sirovina. `,`Estimate: the goal cannot be paid for, because not enough resources reach the village. `],
+[`, zbir svih sirovina uz NPC razmenu`,`, counting all resources together with an NPC exchange`],
+[` NPC razmena je isključena za ovaj cilj, pa se računa bez zlata.`,` The NPC exchange is turned off for this goal, so the estimate uses no gold.`],
+[`sirovina (ukupno)`,`resources (in total)`],
 ];
